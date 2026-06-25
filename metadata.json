@@ -1,0 +1,8 @@
+{
+  "name": "Murir Tin",
+  "description": "Real-time bus tracking, route planning, ticket booking with bKash/Nagad, and QR ticket validation for passengers and drivers in Bangladesh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

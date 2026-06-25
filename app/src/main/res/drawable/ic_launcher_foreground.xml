@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Red Arched Dome behind the bus (Matches the red circular arch in mockup) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D32F2F"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M 28,68 A 29,29 0 1,1 80,68" />
+
+    <!-- Front Tires -->
+    <path
+        android:fillColor="#212121"
+        android:pathData="M 33,74 L 39,74 L 39,83 L 33,83 Z" />
+    <path
+        android:fillColor="#212121"
+        android:pathData="M 69,74 L 75,74 L 75,83 L 69,83 Z" />
+
+    <!-- Vintage Bus Upper Cab Structure (Rounded Top) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#212121"
+        android:strokeWidth="1.5"
+        android:pathData="M 32,54 L 32,38 Q 32,28 54,28 Q 76,28 76,38 L 76,54 Z" />
+
+    <!-- Bus Middle Divider Stripe (Red line separating upper and lower cab) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D32F2F"
+        android:strokeWidth="1"
+        android:pathData="M 32,54 H 76" />
+
+    <!-- Vintage Bus Lower Red Body Cab -->
+    <path
+        android:fillColor="#D32F2F"
+        android:strokeColor="#212121"
+        android:strokeWidth="1.5"
+        android:pathData="M 30,54 L 78,54 L 78,74 L 30,74 Z" />
+
+    <!-- Split Windshields -->
+    <!-- Left Windshield -->
+    <path
+        android:fillColor="#E0F7FA"
+        android:strokeColor="#212121"
+        android:strokeWidth="1"
+        android:pathData="M 36,41 L 52,41 L 52,50 L 36,50 Z" />
+    <!-- Right Windshield -->
+    <path
+        android:fillColor="#E0F7FA"
+        android:strokeColor="#212121"
+        android:strokeWidth="1"
+        android:pathData="M 56,41 L 72,41 L 72,50 L 56,50 Z" />
+
+    <!-- Windshield Reflection Glare -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 37,42 L 42,42 L 39,49 L 37,49 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 57,42 L 62,42 L 59,49 L 57,49 Z" />
+
+    <!-- Windshield Wiper Details -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#212121"
+        android:strokeWidth="0.8"
+        android:pathData="M 44,50 L 41,45 M 64,50 L 61,45" />
+
+    <!-- Destination Board ("METRO" Yellow Label on Black) -->
+    <path
+        android:fillColor="#212121"
+        android:strokeColor="#212121"
+        android:strokeWidth="0.5"
+        android:pathData="M 43,32 Q 43,30 54,30 Q 65,30 65,32 L 65,37 Q 65,39 54,39 Q 43,39 43,37 Z" />
+
+    <!-- Hand-drawn vector lettering for "METRO" in bright yellow -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFEB3B"
+        android:strokeWidth="0.75"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="
+            M 46,37 V 33 L 48,35.5 L 50,33 V 37
+            M 52,33 H 54.5 M 52,35 H 54.5 M 52,37 H 54.5 M 52,33 V 37
+            M 56,33 H 59 M 57.5,33 V 37
+            M 61,37 V 33 H 63 Q 64,33 63.5,35 L 64,37
+            M 61,35 H 62.5" />
+
+    <!-- Vintage Center Metallic Front Grill Area -->
+    <path
+        android:fillColor="#EEEEEE"
+        android:strokeColor="#212121"
+        android:strokeWidth="1"
+        android:pathData="M 46,61 Q 46,57 54,57 Q 62,57 62,61 L 62,74 L 46,74 Z" />
+    <!-- Vertical Slots inside Grill -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#212121"
+        android:strokeWidth="0.8"
+        android:pathData="M 49,60 V 74 M 51.5,59 V 74 M 54,58.5 V 74 M 56.5,59 V 74 M 59,60 V 74" />
+
+    <!-- Retro Headlights (Large Round on Chrome Plate) -->
+    <!-- Left Headlight -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#212121"
+        android:strokeWidth="1.2"
+        android:pathData="M 36,61 a 5,5 0 1,0 0,10 a 5,5 0 1,0 0,-10" />
+    <path
+        android:fillColor="#FFF59D"
+        android:pathData="M 36,64 a 2,2 0 1,0 0,4 a 2,2 0 1,0 0,-4" />
+    <!-- Right Headlight -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#212121"
+        android:strokeWidth="1.2"
+        android:pathData="M 72,61 a 5,5 0 1,0 0,10 a 5,5 0 1,0 0,-10" />
+    <path
+        android:fillColor="#FFF59D"
+        android:pathData="M 72,64 a 2,2 0 1,0 0,4 a 2,2 0 1,0 0,-4" />
+
+    <!-- Orange Indicator Lights (Tied on side curves) -->
+    <!-- Left Indicator -->
+    <path
+        android:fillColor="#FF9800"
+        android:strokeColor="#212121"
+        android:strokeWidth="0.8"
+        android:pathData="M 28.5,56.8 a 2.2,2.2 0 1,0 0,4.4 a 2.2,2.2 0 1,0 0,-4.4" />
+    <!-- Right Indicator -->
+    <path
+        android:fillColor="#FF9800"
+        android:strokeColor="#212121"
+        android:strokeWidth="0.8"
+        android:pathData="M 79.5,56.8 a 2.2,2.2 0 1,0 0,4.4 a 2.2,2.2 0 1,0 0,-4.4" />
+
+    <!-- Front Heavy Bumper (Silver-Gray bar) -->
+    <path
+        android:fillColor="#BDBDBD"
+        android:strokeColor="#212121"
+        android:strokeWidth="1.2"
+        android:pathData="M 23,75 H 85 Q 87,75 87,77 Q 87,79 85,79 H 23 Q 21,79 21,77 Q 21,75 23,75 Z" />
+
+</vector>
