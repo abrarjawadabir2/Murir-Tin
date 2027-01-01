@@ -1,0 +1,157 @@
+{
+  "locations": [
+    {
+      "id": 1,
+      "official_name": "Farmgate Bus Stop",
+      "bangla_name": "ফার্মগেট বাস স্টপ",
+      "english_name": "Farmgate Bus Stop",
+      "common_name": "Farmgate",
+      "division_id": 1,
+      "district_id": 1,
+      "upazila": "Tejgaon",
+      "thana": "Tejgaon",
+      "area": "Farmgate",
+      "latitude": 23.7561,
+      "longitude": 90.3872,
+      "location_type": "bus_stop",
+      "popularity_score": 95,
+      "source": "local"
+    },
+    {
+      "id": 2,
+      "official_name": "Mirpur 10 Bus Stop",
+      "bangla_name": "মিরপুর ১০ বাস স্টপ",
+      "english_name": "Mirpur 10 Bus Stop",
+      "common_name": "Mirpur 10",
+      "division_id": 1,
+      "district_id": 1,
+      "upazila": "Mirpur",
+      "thana": "Mirpur",
+      "area": "Mirpur 10",
+      "latitude": 23.8069,
+      "longitude": 90.3687,
+      "location_type": "bus_stop",
+      "popularity_score": 90,
+      "source": "local"
+    },
+    {
+      "id": 3,
+      "official_name": "Uttara House Building Stand",
+      "bangla_name": "উত্তরা হাউস বিল্ডিং স্ট্যান্ড",
+      "english_name": "Uttara House Building Stand",
+      "common_name": "Uttara House Building",
+      "division_id": 1,
+      "district_id": 1,
+      "upazila": "Uttara",
+      "thana": "Uttara",
+      "area": "Uttara Sector 9",
+      "latitude": 23.8759,
+      "longitude": 90.3795,
+      "location_type": "bus_stop",
+      "popularity_score": 85,
+      "source": "local"
+    },
+    {
+      "id": 4,
+      "official_name": "Gulshan 2 Circle",
+      "bangla_name": "গুলশান ২ সার্কেল",
+      "english_name": "Gulshan 2 Circle",
+      "common_name": "Gulshan 2",
+      "division_id": 1,
+      "district_id": 1,
+      "upazila": "Gulshan",
+      "thana": "Gulshan",
+      "area": "Gulshan 2",
+      "latitude": 23.7925,
+      "longitude": 90.4156,
+      "location_type": "landmark",
+      "popularity_score": 80,
+      "source": "local"
+    },
+    {
+      "id": 5,
+      "official_name": "Motijheel Shapla Chattar Stand",
+      "bangla_name": "মতিঝিল শাপলা চত্বর স্ট্যান্ড",
+      "english_name": "Motijheel Shapla Chattar Stand",
+      "common_name": "Motijheel",
+      "division_id": 1,
+      "district_id": 1,
+      "upazila": "Motijheel",
+      "thana": "Motijheel",
+      "area": "Motijheel",
+      "latitude": 23.733,
+      "longitude": 90.4172,
+      "location_type": "terminal",
+      "popularity_score": 88,
+      "source": "local"
+    }
+  ],
+  "location_aliases": [
+    {
+      "id": 1,
+      "location_id": 1,
+      "alias_name": "Farmgate",
+      "alias_type": "common"
+    },
+    {
+      "id": 2,
+      "location_id": 1,
+      "alias_name": "Farm Gate",
+      "alias_type": "alternative"
+    },
+    {
+      "id": 3,
+      "location_id": 1,
+      "alias_name": "Farmget",
+      "alias_type": "wrong_spelling"
+    },
+    {
+      "id": 4,
+      "location_id": 1,
+      "alias_name": "Farmgit",
+      "alias_type": "wrong_spelling"
+    },
+    {
+      "id": 5,
+      "location_id": 1,
+      "alias_name": "Framgate",
+      "alias_type": "wrong_spelling"
+    },
+    {
+      "id": 6,
+      "location_id": 1,
+      "alias_name": "ফার্মগেট",
+      "alias_type": "bangla"
+    },
+    {
+      "id": 7,
+      "location_id": 2,
+      "alias_name": "Mirpr",
+      "alias_type": "wrong_spelling"
+    },
+    {
+      "id": 8,
+      "location_id": 2,
+      "alias_name": "Mirpur 10",
+      "alias_type": "common"
+    },
+    {
+      "id": 9,
+      "location_id": 3,
+      "alias_name": "Uttora",
+      "alias_type": "wrong_spelling"
+    },
+    {
+      "id": 10,
+      "location_id": 4,
+      "alias_name": "Gulsan",
+      "alias_type": "wrong_spelling"
+    },
+    {
+      "id": 11,
+      "location_id": 5,
+      "alias_name": "Motijil",
+      "alias_type": "wrong_spelling"
+    }
+  ]
+}

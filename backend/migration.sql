@@ -1,3 +1,4 @@
+-- Legacy MySQL seed only. The Node service uses migrations/001.sql.
 -- =========================================================================
 -- BANGLADESH BUS TRACKING & TICKET BOOKING SYSTEM: SQL MIGRATION
 -- CREATES SECURE USER ADDRESS SYSTEM AND GEOGRAPHIC DIVISION/DISTRICT TABLES
