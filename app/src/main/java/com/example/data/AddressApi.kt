@@ -1,10 +1,6 @@
 package com.example.data
 
 import retrofit2.http.*
-import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 data class SaveAddressResponse(
     val message: String?,
@@ -12,7 +8,8 @@ data class SaveAddressResponse(
 )
 
 data class GeneralMessageResponse(
-    val message: String?
+    val message: String?,
+    val proof: String? = null
 )
 
 interface AddressService {
@@ -54,16 +51,7 @@ interface AddressService {
 }
 
 object AddressRetrofitClient {
-    private val moshi = Moshi.Builder()
-        .add(KotlinJsonAdapterFactory())
-        .build()
-
-    val service: AddressService
-        get() = Retrofit.Builder()
-            .baseUrl(DynamicApiConfig.baseUrl)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-            .create(AddressService::class.java)
+    val service by lazy { TransitApi.service(AddressService::class.java) }
 }
 
 // 7. Core Authentication DTO payloads
@@ -74,8 +62,9 @@ data class LoginRequest(
 
 data class LoginResponse(
     val message: String?,
-    val accessToken: String?,
-    val refreshToken: String?,
+    val user: Account,
+    val accessToken: String,
+    val refreshToken: String,
     val role: String?,
     val userId: String?
 )
@@ -86,6 +75,8 @@ data class RegisterRequest(
     val full_name: String,
     val email: String,                     // Email is mandatory
     val username: String,                  // Username is mandatory
+    val emailProof: String,
+    val phoneProof: String,
     val role: String = "passenger"
 )
 
@@ -101,7 +92,7 @@ data class VerifyLoginOtpRequest(val destination: String, val code: String)
 data class SendOtpRequest(val email: String? = null, val phone_number: String? = null, val purpose: String)
 data class VerifyOtpRequest(val email: String? = null, val phone_number: String? = null, val code: String, val purpose: String)
 data class ForgotPasswordRequest(val email: String? = null, val phone_number: String? = null)
-data class ResetPasswordRequest(val email: String? = null, val phone_number: String? = null, val code: String, val new_password: String)
+data class ResetPasswordRequest(val email: String? = null, val phone_number: String? = null, val proof: String, val new_password: String)
 
 data class IdentityDocumentRequest(
     val document_type: String, // "nid" or "passport"
@@ -139,7 +130,42 @@ data class PublicConfigResponse(val api_version: String, val is_unrestricted_glo
 data class RegionResponse(val id: String, val region_name: String, val country: String)
 data class LocationModeResponse(val mode: String, val timezone: String)
 
+data class Account(
+    val id: String, val username: String, val phone_number: String, val email: String,
+    val full_name: String, val role: String, val phone_verified: Boolean, val email_verified: Boolean
+) {
+    fun asUser(): User {
+        require(id.isNotBlank() && email_verified && phone_verified)
+        return User(id, phone_number, phone_verified, email, email_verified, username, full_name, UserRole.valueOf(role.uppercase()))
+    }
+}
+
+data class PrivacyRequest(val password: String, val confirmation: String? = null)
+data class RefreshRequest(val refreshToken: String)
+data class SeatRequest(val trip_id: String, val board_stop_id: String, val exit_stop_id: String,
+                       val selected_seats: List<String>, val seat_count: Int)
+data class SeatResponse(val bookingId: String, val totalFare: Double, val expires: Long)
 interface AuthService {
+    @POST("api/auth/refresh")
+    suspend fun refresh(@Body request: RefreshRequest): LoginResponse
+
+    @POST("api/auth/logout")
+    suspend fun logout(@Header("Authorization") token: String): GeneralMessageResponse
+
+    @POST("api/auth/logout-all-devices")
+    suspend fun logoutAll(@Header("Authorization") token: String): GeneralMessageResponse
+
+    @retrofit2.http.Streaming
+    @POST("api/users/me/export")
+    suspend fun exportAccount(@Header("Authorization") token: String, @Body request: PrivacyRequest): okhttp3.ResponseBody
+
+    @POST("api/users/me/delete")
+    suspend fun deleteAccount(@Header("Authorization") token: String, @Body request: PrivacyRequest): GeneralMessageResponse
+
+    @POST("api/bookings")
+    suspend fun book(@Header("Authorization") token: String, @Header("Idempotency-Key") key: String,
+                     @Body request: SeatRequest): SeatResponse
+
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): LoginResponse
 
@@ -211,14 +237,5 @@ interface AuthService {
 }
 
 object AuthRetrofitClient {
-    private val moshi = Moshi.Builder()
-        .add(KotlinJsonAdapterFactory())
-        .build()
-
-    val service: AuthService
-        get() = Retrofit.Builder()
-            .baseUrl(DynamicApiConfig.baseUrl)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-            .create(AuthService::class.java)
+    val service by lazy { TransitApi.service(AuthService::class.java) }
 }

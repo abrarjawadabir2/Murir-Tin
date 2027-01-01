@@ -16,3 +16,21 @@
 local.properties
 .env
 debug.keystore
+
+# Machine-local secrets, runtime data and build outputs
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env.*
+!.env.example
+**/node_modules/
+**/coverage/
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+*.aab
+*.apk
+**/build/

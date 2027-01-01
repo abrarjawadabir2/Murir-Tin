@@ -1,3 +1,4 @@
+-- Legacy MySQL design only. Do not execute against a populated database.
 -- =========================================================================
 -- BANGLADESH BUS TRACKING & TICKET BOOKING SYSTEM: COMPLETE MYSQL SCHEMA
 -- =========================================================================

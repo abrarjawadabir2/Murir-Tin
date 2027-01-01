@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -67,8 +68,11 @@ fun t(bangla: String, english: String): String {
 
 @Composable
 fun AppNavigationContainer(viewModel: AppViewModel) {
-    val currentScreen by viewModel.currentScreen.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
+    val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -89,7 +93,7 @@ fun AppNavigationContainer(viewModel: AppViewModel) {
                 is AppScreen.LiveBusTracking -> LiveBusTrackingView(viewModel)
                 is AppScreen.TicketBooking -> TicketBookingView(viewModel)
                 is AppScreen.PaymentSelect -> PaymentSelectView(viewModel)
-                is AppScreen.PaymentGateway -> PaymentGatewayView(viewModel)
+                is AppScreen.PaymentGateway -> PaymentSelectView(viewModel)
                 is AppScreen.TicketQr -> TicketQrView(viewModel)
                 is AppScreen.Notifications -> NotificationsView(viewModel)
                 is AppScreen.EmergencyHelp -> EmergencyHelpView(viewModel)
@@ -120,68 +124,8 @@ fun AppNavigationContainer(viewModel: AppViewModel) {
                 is AppScreen.AdminDocumentApprovalView -> AdminDocumentApprovalScreenView(viewModel)
             }
 
-            // Always present non-intrusive banner ads at the bottom (AdSense/AdMob config control)
-            val adBlockEnabled by viewModel.isAdBlockEnabled.collectAsState()
-            if (!adBlockEnabled && currentScreen !is AppScreen.Splash && currentScreen !is AppScreen.Onboarding && currentScreen !is AppScreen.RoleSelection && currentScreen !is AppScreen.PaymentGateway) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(bottom = 0.dp) // Avoid overlap with bottom nav if present
-                ) {
-                    // Safe spacing from bottom layout content
-                }
-            }
-        }
-    }
-}
-
-// -------------------------------------------------------------------------
-// Helper: Google AdMob/AdSense Beautiful UI Placeholder Component
-// -------------------------------------------------------------------------
-@Composable
-fun AdmobBannerPlaceholder(modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        elevation = CardDefaults.cardElevation(2.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = "AD",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "Sponsor: Travel Safe with Murir Tin Ticket",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Get up to 20% Cashback using Nagad payments today!",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
-            }
+            val busy by viewModel.busy.collectAsStateWithLifecycle()
+            if (busy) LinearProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding())
         }
     }
 }
@@ -320,7 +264,7 @@ fun RoleSelectionScreenView(viewModel: AppViewModel) {
             textAlign = TextAlign.Center
         )
         Text(
-            text = "Simulate all target roles in a single test build",
+            text = "Choose how to use Murir Tin",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
             modifier = Modifier.padding(bottom = 32.dp)
@@ -328,7 +272,7 @@ fun RoleSelectionScreenView(viewModel: AppViewModel) {
 
         RoleCard(
             title = "Passenger Portal",
-            desc = "Find routes, check alerts, book tickets and scan QR.",
+            desc = "Browse routes and check bus positions.",
             icon = Icons.Default.Person,
             color = MaterialTheme.colorScheme.primary,
             onClick = { viewModel.navigateTo(AppScreen.PassengerLogin) }
@@ -338,7 +282,7 @@ fun RoleSelectionScreenView(viewModel: AppViewModel) {
 
         RoleCard(
             title = "Driver Dashboard",
-            desc = "Share live GPS location, scan QR tickets, track occupancy.",
+            desc = "Sign in to preview trips and manage local documents.",
             icon = Icons.Default.DirectionsBus,
             color = MaterialTheme.colorScheme.secondary,
             onClick = { viewModel.navigateTo(AppScreen.DriverLogin) }
@@ -348,10 +292,10 @@ fun RoleSelectionScreenView(viewModel: AppViewModel) {
 
         RoleCard(
             title = "Admin/Operator Hub",
-            desc = "Dispatch system alerts, view telemetry, audit logs & ad options.",
+            desc = "Sign in with your operator account. Dashboard actions are previews.",
             icon = Icons.Default.Dashboard,
             color = Color.Gray,
-            onClick = { viewModel.setAdminUser() }
+            onClick = { viewModel.navigateTo(AppScreen.PassengerLogin) }
         )
     }
 }
@@ -416,11 +360,8 @@ fun PassengerLoginView(viewModel: AppViewModel) {
     var isOtpSent by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val language by viewModel.appLanguage.collectAsState()
+    val language by viewModel.appLanguage.collectAsStateWithLifecycle()
 
-    // Security Lockout variables
-    var tries by remember { mutableStateOf(0) }
-    var lockUntilLocal by remember { mutableStateOf<Long?>(null) }
 
     val t = { bn: String, en: String -> if (language == "bn") bn else en }
 
@@ -652,31 +593,8 @@ fun PassengerLoginView(viewModel: AppViewModel) {
                             Spacer(modifier = Modifier.height(24.dp))
 
                             Button(
-                                onClick = {
-                                    val now = System.currentTimeMillis()
-                                    val locked = lockUntilLocal
-                                    if (locked != null && now < locked) {
-                                        val remaining = (locked - now) / 1000
-                                        Toast.makeText(context, t("অ্যাকাউন্ট সাময়িকভাবে লকড! $remaining সেকেন্ড পর আবার চেষ্টা করুন।", "Account temporarily locked! Try again in $remaining seconds."), Toast.LENGTH_LONG).show()
-                                    } else if (identifier.isEmpty() || password.isEmpty()) {
-                                        Toast.makeText(context, t("দয়া করে উভয় বিবরণ পূরণ করুন।", "Please enter both credentials."), Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        if (password == "123" || password == "admin" || password == "password" || password.length >= 6) {
-                                            tries = 0
-                                            lockUntilLocal = null
-                                            viewModel.loginPassenger(identifier, password)
-                                            Toast.makeText(context, t("লগইন সফল হচ্ছে...", "Logging in successfully..."), Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            tries++
-                                            if (tries >= 3) {
-                                                lockUntilLocal = System.currentTimeMillis() + 30000
-                                                Toast.makeText(context, t("অতিরিক্ত ভুল চেষ্টা! ৩০ সেকেন্ডের জন্য লকআউট করা হলো।", "Login Blocked: Too many failed attempts. Locked for 30s."), Toast.LENGTH_LONG).show()
-                                            } else {
-                                                Toast.makeText(context, t("ভুল পাসওয়ার্ড! অবশিষ্ট চেষ্টা: ${3 - tries}", "Invalid password! Attempts left: ${3 - tries}"), Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    }
-                                },
+                                enabled = identifier.isNotBlank() && password.isNotEmpty(),
+                                onClick = { viewModel.loginPassenger(identifier, password) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(56.dp)
@@ -684,10 +602,8 @@ fun PassengerLoginView(viewModel: AppViewModel) {
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                             ) {
-                                val locked = lockUntilLocal
-                                val isLocked = locked != null && System.currentTimeMillis() < locked
                                 Text(
-                                    text = if (isLocked) t("লকআউট", "Locked Out") else t("লগইন করুন", "Login Securely"),
+                                    text = t("লগইন করুন", "Sign in"),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -798,13 +714,7 @@ fun PassengerLoginView(viewModel: AppViewModel) {
                                         if (dest.isEmpty() || (otpDestinationType == 0 && dest.length < 11)) {
                                             Toast.makeText(context, t("সঠিক ফোন বা ইমেইল লিখুন।", "Please enter a valid destination."), Toast.LENGTH_SHORT).show()
                                         } else {
-                                            if (otpDestinationType == 0) {
-                                                viewModel.triggerSendSmsOtp(dest)
-                                            } else {
-                                                viewModel.triggerSendEmailOtp(dest)
-                                            }
-                                            isOtpSent = true
-                                            Toast.makeText(context, t("ওটিপি কোড পাঠানো হয়েছে!", "Login OTP sent successfully!"), Toast.LENGTH_SHORT).show()
+                                            viewModel.sendLoginCode(dest) { isOtpSent = true }
                                         }
                                     },
                                     modifier = Modifier
@@ -827,7 +737,7 @@ fun PassengerLoginView(viewModel: AppViewModel) {
                                 TextField(
                                     value = otpCode,
                                     onValueChange = { otpCode = it },
-                                    placeholder = { Text(if (otpDestinationType == 0) "Try 123456" else "Try 654321") },
+                                    placeholder = { Text(t("৬ সংখ্যার কোড", "Six-digit code")) },
                                     leadingIcon = { Icon(Icons.Default.Security, contentDescription = "SEC", tint = MaterialTheme.colorScheme.primary) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier
@@ -849,20 +759,7 @@ fun PassengerLoginView(viewModel: AppViewModel) {
                                 Button(
                                     onClick = {
                                         val dest = if (otpDestinationType == 0) otpPhone else otpEmail
-                                        val mock = if (otpDestinationType == 0) "123456" else "654321"
-                                        val verified = if (otpDestinationType == 0) {
-                                            viewModel.verifySmsOtp(dest, otpCode)
-                                        } else {
-                                            viewModel.verifyEmailOtp(dest, otpCode)
-                                        }
-
-                                        if (verified || otpCode == mock) {
-                                            Toast.makeText(context, t("ওটিপি কোড যাচাইকৃত!", "OTP verified! Authenticating..."), Toast.LENGTH_SHORT).show()
-                                            viewModel.loginPassenger(dest, "password")
-                                            viewModel.navigateTo(AppScreen.PassengerHome)
-                                        } else {
-                                            Toast.makeText(context, t("ভুল ওটিপি কোড! আবার চেষ্টা করুন।", "Invalid OTP code! Please try again."), Toast.LENGTH_SHORT).show()
-                                        }
+                                        viewModel.loginWithCode(dest, otpCode)
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -890,80 +787,9 @@ fun PassengerLoginView(viewModel: AppViewModel) {
                         border = BorderStroke(1.dp, Color(0xFFF26522)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(t("গেস্ট মোড (Fast Demo Guest Login)", "Demo Guest Access (No credentials Required)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(t("অতিথি হিসেবে দেখুন", "Browse as guest"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Social Divider
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Text(
-                            text = t("অথবা কন্টিনিউ করুন", "OR CONTINUE WITH"),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        )
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Social logins
-                    OutlinedButton(
-                        onClick = { viewModel.setGuestPassenger() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    ) {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                            androidx.compose.foundation.Image(
-                                painter = coil.compose.rememberAsyncImagePainter("https://lh3.googleusercontent.com/aida-public/AB6AXuCb7BU4BD1_kUTV1li8PpBqNW2fOU00Dei4QWSMBuE2yehH4erfdABibxu9XHIXd_XroiLzAyS8qYpPepEiMpkSHDfl9j_pw7qFeXGR49BtX2x861ulpCAP_9Lg3aSqR1YslCtvgGEK9rbqBfkvmoORndLt2ANERuj08MMZh1u25CLFuGX_Rx9Zl-XvlSwfKNv-5shHVjxasiUrmtkMXM7SYJVt0PnfoIobs5svJFCHX_00NXkgqD0ZNrcnvUW4jvK3PPmIuV4Xq5A"),
-                                contentDescription = "Google Logo",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = t("গুগল দিয়ে কন্টিনিউ করুন", "Continue with Google"),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.align(Alignment.Center)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedButton(
-                        onClick = { viewModel.setGuestPassenger() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    ) {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                            Icon(
-                                imageVector = Icons.Default.Facebook,
-                                contentDescription = "Facebook Logo",
-                                tint = Color(0xFF1877F2),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = t("ফেসবুক দিয়ে কন্টিনিউ করুন", "Continue with Facebook"),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.align(Alignment.Center)
-                            )
-                        }
-                    }
                 }
             }
 
@@ -1006,7 +832,6 @@ fun PassengerRegisterView(viewModel: AppViewModel) {
     var phone by remember { mutableStateOf("+8801") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var nid by remember { mutableStateOf("") }
     val context = LocalContext.current
 
     val forbiddenDomains = listOf("mailinator.com", "yopmail.com", "tempmail.com", "trashmail.com", "getnada.com", "dispostable.com")
@@ -1033,7 +858,7 @@ fun PassengerRegisterView(viewModel: AppViewModel) {
             color = Color(0xFF006A4E)
         )
         Text(
-            text = "Fully robust multi-factor verified credentials",
+            text = "Check your email and phone to complete registration.",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 24.dp)
@@ -1101,26 +926,9 @@ fun PassengerRegisterView(viewModel: AppViewModel) {
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
-            value = nid,
-            onValueChange = { nid = it },
-            label = { Text("National ID (Optional during signup)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            placeholder = { Text("Verify instantly later", color = Color.Gray) },
-            modifier = Modifier.fillMaxWidth().testTag("register_nid_field"),
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Default.Shield, contentDescription = "NID", tint = Color(0xFF006A4E)) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-            )
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Secure Password", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            label = { Text("Password (12–128 characters)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth().testTag("register_password_field"),
             singleLine = true,
@@ -1160,27 +968,16 @@ fun PassengerRegisterView(viewModel: AppViewModel) {
                     Toast.makeText(context, "Invalid Bangladesh format! Use: +8801XXXXXXXXX", Toast.LENGTH_LONG).show()
                 } else if (isDisposable) {
                     Toast.makeText(context, "Disposable, dynamic or mock domain detected & blocked!", Toast.LENGTH_LONG).show()
+                } else if (password.length !in 12..128) {
+                    Toast.makeText(context, "Use a password with 12 to 128 characters.", Toast.LENGTH_SHORT).show()
                 } else {
-                    // Populate ViewModel fields for secure registration pipeline
-                    viewModel.tempRegName = name
-                    viewModel.tempRegUsername = username
-                    viewModel.tempRegPhone = phone
-                    viewModel.tempRegEmail = email
-                    viewModel.tempRegPass = password
-                    viewModel.tempRegNid = nid
-
-                    // Send secure Email + Phone OTP
-                    viewModel.triggerSendEmailOtp(email)
-                    viewModel.triggerSendSmsOtp(phone)
-
-                    Toast.makeText(context, "MFA Verification OTP Codes Sent Successfully!", Toast.LENGTH_SHORT).show()
-                    viewModel.navigateTo(AppScreen.EmailOtp)
+                    viewModel.beginRegistration(name, email, phone, username, password)
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("register_activation_button"),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E))
         ) {
-            Text("Register & Trigger OTP", color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Verify my email", color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1191,7 +988,7 @@ fun PassengerRegisterView(viewModel: AppViewModel) {
 @Composable
 fun DriverLoginView(viewModel: AppViewModel) {
     var phone by remember { mutableStateOf("") }
-    var license by remember { mutableStateOf("") }
+    var driverPassword by remember { mutableStateOf("") }
     val context = LocalContext.current
 
     Column(
@@ -1215,7 +1012,7 @@ fun DriverLoginView(viewModel: AppViewModel) {
             color = MaterialTheme.colorScheme.secondary
         )
         Text(
-            text = "Required for broadcasting real-time bus locations",
+            text = "Use your assigned driver account.",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
             modifier = Modifier.padding(bottom = 32.dp)
@@ -1224,7 +1021,7 @@ fun DriverLoginView(viewModel: AppViewModel) {
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = it },
-            label = { Text("Driver Mobile Node") },
+            label = { Text("Driver phone number") },
             placeholder = { Text("01XXXXXXXXX") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier
@@ -1237,25 +1034,26 @@ fun DriverLoginView(viewModel: AppViewModel) {
         Spacer(modifier = Modifier.height(16.dp))
 
         OutlinedTextField(
-            value = license,
-            onValueChange = { license = it },
-            label = { Text("Commercial Driving License No.") },
-            placeholder = { Text("BRTA-DL-12836") },
+            value = driverPassword,
+            onValueChange = { driverPassword = it },
+            label = { Text("Driver password") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("driver_license_input"),
+                .testTag("driver_password_input"),
             singleLine = true,
-            leadingIcon = { Icon(Icons.Default.AssignmentInd, contentDescription = "License") }
+            leadingIcon = { Icon(Icons.Default.AssignmentInd, contentDescription = "Password") }
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
             onClick = {
-                if (phone.length < 11 || license.isEmpty()) {
+                if (phone.length < 11 || driverPassword.isEmpty()) {
                     Toast.makeText(context, "Provide valid credentials", Toast.LENGTH_SHORT).show()
                 } else {
-                    viewModel.loginDriver(phone, license)
+                    viewModel.loginDriver(phone, driverPassword)
                 }
             },
             modifier = Modifier
@@ -1263,31 +1061,12 @@ fun DriverLoginView(viewModel: AppViewModel) {
                 .testTag("driver_login_submit"),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
         ) {
-            Text("Sign In Terminal", fontSize = 16.sp, modifier = Modifier.padding(vertical = 4.dp))
+            Text("Sign in", fontSize = 16.sp, modifier = Modifier.padding(vertical = 4.dp))
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        OutlinedButton(
-            onClick = { viewModel.setGuestDriver() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("driver_guest_button"),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
-        ) {
-            Text("Fast Demo Driver Access")
-        }
     }
 }
 
-data class MissingChildAlert(
-    val name: String,
-    val age: Int,
-    val lastSeen: String,
-    val dressCode: String,
-    val contact: String
-)
 
 // -------------------------------------------------------------------------
 // 6. PASSENGER MAIN HOME SCREEN WITH INTERACTIVE MAP
@@ -1295,14 +1074,14 @@ data class MissingChildAlert(
 @Composable
 fun PassengerHomeView(viewModel: AppViewModel) {
     val context = LocalContext.current
-    val currentRouteId by viewModel.selectedRouteId.collectAsState()
-    val weather by viewModel.weatherAlert.collectAsState()
-    val isTripActive by viewModel.isTripActive.collectAsState()
-    val trafficAlerts by viewModel.trafficAlerts.collectAsState()
+    val currentRouteId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
+    val weather by viewModel.weatherAlert.collectAsStateWithLifecycle()
+    val isTripActive by viewModel.isTripActive.collectAsStateWithLifecycle()
+    val trafficAlerts by viewModel.trafficAlerts.collectAsStateWithLifecycle()
     val route = viewModel.routes.find { it.id == currentRouteId } ?: viewModel.routes[0]
 
-    // Local Interactive States for exceptional polish & resemblance to mockup image 5
-    var language by remember { mutableStateOf("en") } // "en" vs "bn" (EN | বাংলা switcher)
+    // Home screen preferences
+    val language by viewModel.appLanguage.collectAsStateWithLifecycle()
     var selectedLocation by remember { mutableStateOf("Mirpur 12, Dhaka") }
     var showLocationDropdown by remember { mutableStateOf(false) }
     var selectedRideType by remember { mutableStateOf("bus") } // "bike", "cng", "car", "bus"
@@ -1315,143 +1094,8 @@ fun PassengerHomeView(viewModel: AppViewModel) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    // Missing children list, silent reminder preferences and form variables
-    var missingChildrenList by remember {
-        mutableStateOf(
-            listOf(
-                MissingChildAlert(
-                    name = "Sifat Rahman",
-                    age = 8,
-                    lastSeen = "Mirpur 10 Bus Terminal",
-                    dressCode = "Blue polo t-shirt, gray pants",
-                    contact = "+8801712001122"
-                ),
-                MissingChildAlert(
-                    name = "Nusrat Jahan",
-                    age = 6,
-                    lastSeen = "Farmgate Foot Overbridge",
-                    dressCode = "Pink floral frock",
-                    contact = "+8801819665544"
-                )
-            )
-        )
-    }
-
-    var showReportChildDialog by remember { mutableStateOf(false) }
-    var newChildName by remember { mutableStateOf("") }
-    var newChildAge by remember { mutableStateOf("") }
-    var newChildLastSeen by remember { mutableStateOf("") }
-    var newChildDress by remember { mutableStateOf("") }
-    var newChildContact by remember { mutableStateOf("") }
-
     var silentModeReminderEnabled by remember { mutableStateOf(true) }
 
-    // Report Missing Child Dialog
-    if (showReportChildDialog) {
-        AlertDialog(
-            onDismissRequest = { showReportChildDialog = false },
-            title = {
-                Text(
-                    text = t("Report Missing Child (Broadcasting Desk)", "নিখোঁজ শিশুর রিপোর্ট (সম্প্রচার ডেস্ক)"),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = AlertDangerRed
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = t("Enter accurate child details to broadcast locally to all active Murir Tin riders & terminal stations.", "তথ্যসমূহ পূরণ করে ঢাকা ট্রানজিট রিজিওনাল রানিং বাসের চালক ও সুপারভাইজারের কাছে অ্যালার্ট পাঠান।"),
-                        fontSize = 11.sp,
-                        color = Color.Gray,
-                        lineHeight = 14.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    
-                    OutlinedTextField(
-                        value = newChildName,
-                        onValueChange = { newChildName = it },
-                        label = { Text(t("Child's Name", "শিশুর নাম")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                    OutlinedTextField(
-                        value = newChildAge,
-                        onValueChange = { newChildAge = it },
-                        label = { Text(t("Age", "বয়স")) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                    OutlinedTextField(
-                        value = newChildLastSeen,
-                        onValueChange = { newChildLastSeen = it },
-                        label = { Text(t("Last Seen Location & Time", "কোথায় শেষবার দেখা গেছে")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                    OutlinedTextField(
-                        value = newChildDress,
-                        onValueChange = { newChildDress = it },
-                        label = { Text(t("Clothing & Identification", "পোশাক ও চেনার উপায়")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                    OutlinedTextField(
-                        value = newChildContact,
-                        onValueChange = { newChildContact = it },
-                        label = { Text(t("Emergency Guardian Phone", "জরুরি অভিভাবক ফোন নম্বর")) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val ageInt = newChildAge.toIntOrNull() ?: 5
-                        if (newChildName.isNotBlank() && newChildContact.isNotBlank()) {
-                            // Append to list
-                            missingChildrenList = listOf(
-                                MissingChildAlert(
-                                    name = newChildName,
-                                    age = ageInt,
-                                    lastSeen = newChildLastSeen,
-                                    dressCode = newChildDress,
-                                    contact = newChildContact
-                                )
-                            ) + missingChildrenList
-                            
-                            // Clear form
-                            newChildName = ""
-                            newChildAge = ""
-                            newChildLastSeen = ""
-                            newChildDress = ""
-                            newChildContact = ""
-                            showReportChildDialog = false
-                            
-                            Toast.makeText(context, t("Alert broadcasted successfully!", "রিপোর্ট সফলভাবে সম্প্রচার করা হয়েছে!"), Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, t("Name and Contact Number required", "নাম এবং কন্টাক্ট নম্বর আবশ্যক"), Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AlertDangerRed)
-                ) {
-                    Text(t("Broadcast", "সম্প্রচার করুন"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReportChildDialog = false }) {
-                    Text(t("Cancel", "বাতিল"))
-                }
-            }
-        )
-    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -1545,7 +1189,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = t("Live Temperature: ${String.format(Locale.US, "%.1f", weather.temperatureC)}°C", "জীবন্ত তাপমাত্রা: ${String.format(Locale.US, "%.1f", weather.temperatureC)}°C"),
+                                    text = if (weather.dateString == "Unavailable") "Weather unavailable" else t("Live Temperature: ${String.format(Locale.US, "%.1f", weather.temperatureC)}°C", "জীবন্ত তাপমাত্রা: ${String.format(Locale.US, "%.1f", weather.temperatureC)}°C"),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.primary
@@ -1603,117 +1247,11 @@ fun PassengerHomeView(viewModel: AppViewModel) {
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
 
-                    // -------------------------------------------------------------
-                    // SECTION 2: CHILDREN MISSING PANEL (নিখোঁজ শিশু ডেস্ক)
-                    // -------------------------------------------------------------
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    TextButton(
+                        onClick = { viewModel.navigateTo(AppScreen.EmergencyHelp) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(
-                            text = t("🚨 CHILDREN MISSING DESK", "🚨 নিখোঁজ শিশু সহায়তা ডেস্ক"),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = AlertDangerRed
-                        )
-                        Button(
-                            onClick = { showReportChildDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = AlertDangerRed),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            modifier = Modifier.height(24.dp),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(t("+ Report", "+ রিপোর্ট"), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    if (missingChildrenList.isEmpty()) {
-                        Text(
-                            text = t("No active missing child reports today.", "আজ কোনো সক্রিয় নিখোঁজ শিশুর রিপোর্ট নেই।"),
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                            color = Color.Gray
-                        )
-                    } else {
-                        missingChildrenList.forEach { child ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .background(BengalOrange.copy(alpha = 0.2f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Face,
-                                            contentDescription = "Child Avatar",
-                                            tint = BengalOrange,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${child.name} (Age: ${child.age})",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            color = Color.DarkGray
-                                        )
-                                        Text(
-                                            text = "${t("Last seen:", "সর্বশেষ দেখা গেছে:")} ${child.lastSeen}",
-                                            fontSize = 10.sp,
-                                            color = Color.DarkGray.copy(alpha = 0.8f)
-                                        )
-                                        Text(
-                                            text = "${t("Clothing:", "পোশাক:")} ${child.dressCode}",
-                                            fontSize = 9.sp,
-                                            color = Color.DarkGray.copy(alpha = 0.7f),
-                                            lineHeight = 11.sp
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                                                .clickable {
-                                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${child.contact}"))
-                                                    context.startActivity(intent)
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Call,
-                                                contentDescription = "Call",
-                                                tint = Color.Red,
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "${t("Dial Guardian:", "অভিভাবককে ডায়াল করুন:")} ${child.contact}",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.Red
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Text(t("Missing child or emergency? Open emergency help", "শিশু নিখোঁজ বা জরুরি পরিস্থিতি? জরুরি সহায়তা নিন"))
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
@@ -2047,7 +1585,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
 
                 // --- WELCOME & LOCATION BAR ---
                 item {
-                    val currentUser by viewModel.currentUser.collectAsState()
+                    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
                     val userName = currentUser?.fullName ?: "আহমেদ রফিক"
                     Card(
                         modifier = Modifier
@@ -2332,7 +1870,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             TabHeaderPill(
-                                title = t("রুট রাডার", "Radar"),
+                                title = t("Preview", "নমুনা"),
                                 isActive = mapTab == "radar",
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -2340,21 +1878,19 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                             }
                             
                             TabHeaderPill(
-                                title = t("ওএসএম ম্যাপ", "OSM Map"),
+                                title = t("OSM Map", "ওএসএম ম্যাপ"),
                                 isActive = mapTab == "openmap",
                                 modifier = Modifier.weight(1f)
                             ) {
                                 mapTab = "openmap"
-                                Toast.makeText(context, t("$selectedLocation এর ইন্টারঅ্যাক্টিভ ম্যাপ লোড হচ্ছে", "Loading GIS map for $selectedLocation"), Toast.LENGTH_SHORT).show()
                             }
 
                             TabHeaderPill(
-                                title = t("গুগল লাইভ", "Google Live"),
+                                title = t("Live buses", "লাইভ বাস"),
                                 isActive = mapTab == "google",
                                 modifier = Modifier.weight(1f)
                             ) {
                                 mapTab = "google"
-                                Toast.makeText(context, t("লাইভ সকেট গুগল ম্যাপ লোড হচ্ছে", "Activating live socket feed on Google Maps"), Toast.LENGTH_SHORT).show()
                             }
                         }
 
@@ -2380,7 +1916,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                                 ) {
                                     Column(modifier = Modifier.padding(8.dp)) {
                                         Text(
-                                            text = t("করিডোর লাইভ রাডার", "Corridor Live Radar"),
+                                            text = t("Route preview", "রুটের নমুনা"),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
@@ -2391,8 +1927,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
-                                            text = if (isTripActive) t("🟢 জিপিএস সিগন্যাল সক্রিয়", "🟢 GPS tracking online") 
-                                                   else t("🛑 ডিপো টার্মিনালে পার্কিং করা", "🛑 Bus idle at Dhaka Depot"),
+                                            text = t("Illustration only", "শুধু উদাহরণ"),
                                             fontSize = 8.sp,
                                             color = if (isTripActive) SuccessGreen else MaterialTheme.colorScheme.error,
                                             fontWeight = FontWeight.SemiBold
@@ -2400,7 +1935,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                                     }
                                 }
                             } else if (mapTab == "google") {
-                                GoogleMapsJSWebView(viewModel, modifier = Modifier.fillMaxSize())
+                                LiveBusList(viewModel, modifier = Modifier.fillMaxSize())
                             } else {
                                 OpenStreetMapWebView(selectedLocation, modifier = Modifier.fillMaxSize())
                             }
@@ -2506,7 +2041,7 @@ fun PassengerHomeView(viewModel: AppViewModel) {
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${t("ঢাকা আবহাওয়া", "Dhaka Ambient Airport")} (${String.format(Locale.US, "%.1f", weather.temperatureC)}°C)",
+                                    text = if (weather.dateString == "Unavailable") t("আবহাওয়া পাওয়া যাচ্ছে না", "Weather unavailable") else "${t("ঢাকা আবহাওয়া", "Dhaka Ambient Airport")} (${String.format(Locale.US, "%.1f", weather.temperatureC)}°C)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
@@ -2552,17 +2087,24 @@ fun OpenStreetMapWebView(location: String, modifier: Modifier = Modifier) {
             factory = { context ->
                 try {
                     WebView(context).apply {
-                        webViewClient = WebViewClient()
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.javaScriptCanOpenWindowsAutomatically = false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                                val url = request.url
+                                return url.scheme != "https" || url.host != "www.openstreetmap.org" || url.port !in listOf(-1, 443)
+                            }
+                        }
+                        // OpenStreetMap's interactive tiles require JavaScript. No native bridge.
                         settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.databaseEnabled = true
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         loadUrl(mapUrl)
                     }
                 } catch (e: Throwable) {
                     isWebViewAvailable = false
-                    android.util.Log.e("OpenStreetMapWebView", "WebView factory failure: ${e.message}", e)
                     android.view.View(context)
                 }
             },
@@ -2624,228 +2166,32 @@ fun OpenStreetMapWebView(location: String, modifier: Modifier = Modifier) {
     }
 }
 
-// -------------------------------------------------------------------------
-// GOOGLE MAPS JAVASCRIPT API LIVE GPS TRACKING WEBVIEW (WEBSOCKET/PREFS INTEGRATED)
-// -------------------------------------------------------------------------
 @Composable
-fun GoogleMapsJSWebView(viewModel: AppViewModel, modifier: Modifier = Modifier) {
-    val liveBuses by viewModel.liveBuses.collectAsState(initial = emptyList())
-    val selectedLocation = viewModel.userDistrict.collectAsState().value ?: "Dhaka"
-    
-    // Center map accurately on the regional choice
-    val centerCoords = when {
-        selectedLocation.contains("Jhenaidah") || selectedLocation.contains("ঝিনাইদহ") -> Pair(23.4116, 89.1321)
-        selectedLocation.contains("Uttara") || selectedLocation.contains("উত্তরা") -> Pair(23.8759, 90.3795)
-        selectedLocation.contains("Motijheel") || selectedLocation.contains("মতিঝিল") -> Pair(23.7330, 90.4172)
-        selectedLocation.contains("Banani") || selectedLocation.contains("বনানী") -> Pair(23.7937, 90.4066)
-        selectedLocation.contains("Chittagong") || selectedLocation.contains("চট্টগ্রাম") || selectedLocation.contains("GEC") || selectedLocation.contains("জিইসি") -> Pair(22.3569, 91.8122)
-        else -> Pair(23.8103, 90.4125) // Default Dhaka Center
-    }
-
-    // Dynamic key retrieval if available, otherwise runs successfully in playground mode with standard developer alerts
-    val googleMapsApiKey = ""
-
-    val htmlContent = remember(centerCoords, googleMapsApiKey) {
-        """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-          <style>
-            html, body, #map {
-              height: 100%;
-              margin: 0;
-              padding: 0;
-              background-color: #1a1c24;
+fun LiveBusList(viewModel: AppViewModel, modifier: Modifier = Modifier) {
+    val buses by viewModel.liveBuses.collectAsStateWithLifecycle(initialValue = emptyList())
+    val language by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    Surface(modifier = modifier) {
+        if (buses.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                Text(if (language == "bn") "এই মুহূর্তে বাসের অবস্থান পাওয়া যাচ্ছে না।" else "No recent bus positions available.")
             }
-            .custom-window {
-              color: #111827;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              padding: 6px;
-              max-width: 220px;
-            }
-            .custom-window strong {
-              color: #006A4E;
-              font-size: 13px;
-              display: block;
-              margin-bottom: 4px;
-            }
-          </style>
-          <script>
-            var map;
-            var markers = {};
-
-            function initMap() {
-              var centerLoc = { lat: ${centerCoords.first}, lng: ${centerCoords.second} };
-              map = new google.maps.Map(document.getElementById('map'), {
-                zoom: 14,
-                center: centerLoc,
-                disableDefaultUI: true,
-                zoomControl: true,
-                styles: [
-                  { "elementType": "geometry", "stylers": [{ "color": "#171821" }] },
-                  { "elementType": "labels.text.fill", "stylers": [{ "color": "#8ec3b9" }] },
-                  { "elementType": "labels.text.stroke", "stylers": [{ "color": "#1a3646" }] },
-                  { "featureType": "administrative.province", "elementType": "geometry.stroke", "stylers": [{ "color": "#4b6878" }] },
-                  { "featureType": "landscape.man_made", "elementType": "geometry.stroke", "stylers": [{ "color": "#283d6a" }] },
-                  { "featureType": "poi", "elementType": "geometry", "stylers": [{ "color": "#1d2c4d" }] },
-                  { "featureType": "road", "elementType": "geometry", "stylers": [{ "color": "#243254" }] },
-                  { "featureType": "road", "elementType": "labels.text.fill", "stylers": [{ "color": "#a1afcf" }] },
-                  { "featureType": "water", "elementType": "geometry", "stylers": [{ "color": "#0d131f" }] }
-                ]
-              });
-            }
-
-            window.updateBusLocations = function(locationsJsonString) {
-              try {
-                var locations = JSON.parse(locationsJsonString);
-                var activeIds = {};
-
-                locations.forEach(function(bus) {
-                  activeIds[bus.busId] = true;
-                  var pos = { lat: bus.latitude, lng: bus.longitude };
-
-                  // Rotated high-contrast direction arrow icon indicating bus telemetry
-                  var svgIcon = {
-                    path: 'M12,2C6.48,2,2,6.48,2,12s4.48,10,10,10s10-4.48,10-10S17.52,2,12,2z M12,18c-3.31,0-6-2.69-6-6s2.69-6,6-6s6,2.69,6,6S15.31,18,12,18z M11,8l-4,4h3v4h2v-4h3L11,8z',
-                    fillColor: bus.isCrowded ? '#C62828' : '#2E7D32',
-                    fillOpacity: 1.0,
-                    strokeWeight: 1.5,
-                    strokeColor: '#FFFFFF',
-                    scale: 1.3,
-                    rotation: bus.bearing,
-                    anchor: new google.maps.Point(12, 12)
-                  };
-
-                  if (markers[bus.busId]) {
-                    markers[bus.busId].setPosition(pos);
-                    markers[bus.busId].setIcon(svgIcon);
-                  } else {
-                    var marker = new google.maps.Marker({
-                      position: pos,
-                      map: map,
-                      title: bus.busPlate,
-                      icon: svgIcon
-                    });
-
-                    var infoWindow = new google.maps.InfoWindow({
-                      content: '<div class="custom-window"><strong>Route ' + bus.routeNumber + '</strong>' + 
-                               'Plate: ' + bus.busPlate + '<br>' +
-                               'Speed: ' + Math.round(bus.speedKmh) + ' km/h<br>' + 
-                               'Status: ' + (bus.isCrowded ? '🔴 Crowded' : '🟢 Seats Available') + '</div>'
-                    });
-
-                    marker.addListener('click', function() {
-                      infoWindow.open(map, marker);
-                    });
-
-                    markers[bus.busId] = marker;
-                  }
-                });
-
-                // Clear outdated markers
-                for (var id in markers) {
-                  if (!activeIds[id]) {
-                    markers[id].setMap(null);
-                    delete markers[id];
-                  }
-                }
-              } catch (e) {
-                console.error("Marker parsing mistake: " + e.message);
-              }
-            };
-          </script>
-        </head>
-        <body>
-          <div id="map"></div>
-          <script src="https://maps.googleapis.com/maps/api/js?key=${googleMapsApiKey}&callback=initMap" async defer></script>
-        </body>
-        </html>
-        """.trimIndent()
-    }
-
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var isWebViewAvailable by remember { mutableStateOf(true) }
-
-    val busesJsonString = remember(liveBuses) {
-        val moshi = com.squareup.moshi.Moshi.Builder()
-            .add(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory())
-            .build()
-        val listType = com.squareup.moshi.Types.newParameterizedType(List::class.java, BusLocation::class.java)
-        val adapter = moshi.adapter<List<BusLocation>>(listType)
-        try {
-            adapter.toJson(liveBuses)
-        } catch (e: Exception) {
-            "[]"
-        }
-    }
-
-    LaunchedEffect(busesJsonString, webViewRef) {
-        if (isWebViewAvailable && webViewRef != null) {
-            webViewRef?.post {
-                webViewRef?.evaluateJavascript("if (window.updateBusLocations) { window.updateBusLocations('$busesJsonString'); }", null)
-            }
-        }
-    }
-
-    if (isWebViewAvailable) {
-        AndroidView(
-            factory = { context ->
-                try {
-                    WebView(context).apply {
-                        webViewClient = WebViewClient()
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.databaseEnabled = true
-                        settings.allowContentAccess = true
-                        webViewRef = this
-                        loadDataWithBaseURL("https://maps.googleapis.com", htmlContent, "text/html", "UTF-8", null)
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(buses.size) { index ->
+                    val bus = buses[index]
+                    TextButton(onClick = {
+                        val uri = android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=${bus.latitude},${bus.longitude}")
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                        try { context.startActivity(intent) }
+                        catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(context, "No map app available.", Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Text("${bus.routeNumber} · ${bus.busId} · ${bus.speedKmh.toInt()} km/h · " +
+                            if (language == "bn") "ম্যাপে দেখুন" else "Open map")
                     }
-                } catch (e: Throwable) {
-                    isWebViewAvailable = false
-                    android.util.Log.e("GoogleMapsJSWebView", "WebView failure: ${e.message}", e)
-                    android.view.View(context)
                 }
-            },
-            update = { view ->
-                if (isWebViewAvailable && view is WebView) {
-                    webViewRef = view
-                }
-            },
-            modifier = modifier
-        )
-    }
-
-    if (!isWebViewAvailable) {
-        Box(
-            modifier = modifier
-                .background(Color(0xFF1E2130))
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Map,
-                    contentDescription = "Fallback",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Interactive GPS Google Map Mock",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = "WebSocket updates currently simulation-streamed",
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
             }
         }
     }
@@ -3108,10 +2454,10 @@ fun BusScheduleRow(
 // -------------------------------------------------------------------------
 @Composable
 fun VectorSimulatedMapCanvas(viewModel: AppViewModel) {
-    val simLat by viewModel.simulatedLat.collectAsState()
-    val simLng by viewModel.simulatedLng.collectAsState()
-    val isTripActive by viewModel.isTripActive.collectAsState()
-    val speedKmh by viewModel.simulatedSpeedKmh.collectAsState()
+    val simLat by viewModel.simulatedLat.collectAsStateWithLifecycle()
+    val simLng by viewModel.simulatedLng.collectAsStateWithLifecycle()
+    val isTripActive by viewModel.isTripActive.collectAsStateWithLifecycle()
+    val speedKmh by viewModel.simulatedSpeedKmh.collectAsStateWithLifecycle()
 
     val pathColor = MaterialTheme.colorScheme.primary
     val stopCircleColor = MaterialTheme.colorScheme.secondary
@@ -3319,7 +2665,7 @@ fun SearchRouteView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun RouteDetailsView(viewModel: AppViewModel) {
-    val routeId by viewModel.selectedRouteId.collectAsState()
+    val routeId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
     val route = viewModel.routes.find { it.id == routeId } ?: viewModel.routes[0]
     val routeStops = viewModel.routeStopsMap[route.id] ?: emptyList()
 
@@ -3418,13 +2764,13 @@ fun RouteDetailsView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun LiveBusTrackingView(viewModel: AppViewModel) {
-    val routeId by viewModel.selectedRouteId.collectAsState()
+    val routeId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
     val route = viewModel.routes.find { it.id == routeId } ?: viewModel.routes[0]
-    val simLat by viewModel.simulatedLat.collectAsState()
-    val simLng by viewModel.simulatedLng.collectAsState()
-    val speedKmh by viewModel.simulatedSpeedKmh.collectAsState()
-    val etaMins by viewModel.simulatedEtaMins.collectAsState()
-    val occupancy by viewModel.simulatedOccupancy.collectAsState()
+    val simLat by viewModel.simulatedLat.collectAsStateWithLifecycle()
+    val simLng by viewModel.simulatedLng.collectAsStateWithLifecycle()
+    val speedKmh by viewModel.simulatedSpeedKmh.collectAsStateWithLifecycle()
+    val etaMins by viewModel.simulatedEtaMins.collectAsStateWithLifecycle()
+    val occupancy by viewModel.simulatedOccupancy.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -3488,7 +2834,7 @@ fun LiveBusTrackingView(viewModel: AppViewModel) {
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        AdmobBannerPlaceholder()
+        Text("Route preview. Times and occupancy are simulated.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -3497,7 +2843,7 @@ fun LiveBusTrackingView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun TicketBookingView(viewModel: AppViewModel) {
-    val routeId by viewModel.selectedRouteId.collectAsState()
+    val routeId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
     val route = viewModel.routes.find { it.id == routeId } ?: viewModel.routes[0]
     val routeStops = viewModel.routeStopsMap[route.id] ?: emptyList()
 
@@ -3510,13 +2856,13 @@ fun TicketBookingView(viewModel: AppViewModel) {
     var selectedActiveBus by remember { mutableStateOf(viewModel.buses[0]) }
 
     // Dynamic Seat Configuration parameters
-    val seatStatuses by viewModel.seatStatuses.collectAsState()
-    val currentTicketingType by viewModel.localTicketingType.collectAsState()
+    val seatStatuses by viewModel.seatStatuses.collectAsStateWithLifecycle()
+    val currentTicketingType by viewModel.localTicketingType.collectAsStateWithLifecycle()
     var selectedSeats by remember { mutableStateOf(setOf<String>()) }
     var occupancyCountInput by remember { mutableStateOf(1) }
 
-    val userDivision by viewModel.userDivision.collectAsState()
-    val userDistrict by viewModel.userDistrict.collectAsState()
+    val userDivision by viewModel.userDivision.collectAsStateWithLifecycle()
+    val userDistrict by viewModel.userDistrict.collectAsStateWithLifecycle()
 
     // Generate 40 seats list dynamically (A1..A4 down to J1..J4)
     val seatRows = ('A'..'J').toList()
@@ -3582,7 +2928,7 @@ fun TicketBookingView(viewModel: AppViewModel) {
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E))
                     ) {
                         Text(
-                            text = if (ticketPurchaseMode == "on_bus") "Pay & Generate QR Ticket Now" else "Proceed to Payment Gateways",
+                            text = "Request a seat hold (no payment)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = Color.White
@@ -3942,240 +3288,19 @@ fun SeatButton(seatId: String, status: String, isSelected: Boolean, onClick: () 
     }
 }
 
-// -------------------------------------------------------------------------
-// 12. PAYMENT SCREEN (bKash & Nagad Selector)
-// -------------------------------------------------------------------------
 @Composable
 fun PaymentSelectView(viewModel: AppViewModel) {
-    val createdBookingId by viewModel.activeCreatedBookingId.collectAsState()
-    val bookings = viewModel.bookingsHistory.value
-    val bObj = bookings.find { it.id == createdBookingId } ?: bookings.lastOrNull()
-    var selectedGateway by remember { mutableStateOf("bkash") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { viewModel.navigateTo(AppScreen.TicketBooking) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Select Instant Gateway", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            if (bObj != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Booking Order Summary", fontWeight = FontWeight.Bold)
-                        Text("Reference ID: ${bObj.id}", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        Text("Total Payable Fares: ৳${bObj.totalFare.toInt()}", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            Text("Available Wallets", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // bKash Button Selection
-            Card(
-                onClick = { selectedGateway = "bkash" },
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (selectedGateway == "bkash") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(2.dp, if (selectedGateway == "bkash") MaterialTheme.colorScheme.primary else Color.Transparent)
-            ) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(Color(0xFFE2125D), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("bKash", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text("bKash Instant Checkout Wallet", fontWeight = FontWeight.Bold)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Nagad selection
-            Card(
-                onClick = { selectedGateway = "nagad" },
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (selectedGateway == "nagad") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(2.dp, if (selectedGateway == "nagad") MaterialTheme.colorScheme.primary else Color.Transparent)
-            ) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(Color(0xFFF24E1E), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Nagad", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text("Nagad Smart App Gateway", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Button(
-            onClick = {
-                viewModel.currentSelectedGateway.value = selectedGateway
-                viewModel.navigateTo(AppScreen.PaymentGateway)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .testTag("init_payment_gateway_button")
-        ) {
-            Text("Initialize Secure Gateway Checkout", fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-// -------------------------------------------------------------------------
-// 12B. DYNAMIC PAYMENT INTERACTIVE GATEWAY SIMULATOR SCREEN
-// Offers genuine fields checking layout for full security model evaluation
-// -------------------------------------------------------------------------
-@Composable
-fun PaymentGatewayView(viewModel: AppViewModel) {
-    val gateway by viewModel.currentSelectedGateway.collectAsState()
-    val createdBookingId by viewModel.activeCreatedBookingId.collectAsState()
-    val bookings = viewModel.bookingsHistory.value
-    val bObj = bookings.find { it.id == createdBookingId } ?: bookings.lastOrNull()
-
-    var walletNo by remember { mutableStateOf("01711223344") }
-    var pinOtp by remember { mutableStateOf("1234") }
-    var phase by remember { mutableStateOf("input") } // input -> otp -> done
-
-    val context = LocalContext.current
-    val brandingColor = if (gateway == "bkash") Color(0xFFE2125D) else Color(0xFFF24E1E)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(brandingColor.copy(alpha = 0.05f))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { viewModel.navigateTo(AppScreen.PaymentSelect) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = brandingColor)
-                }
-                Text(
-                    text = "${gateway.uppercase()} SECURE GATEWAY",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = brandingColor
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, brandingColor.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Merchant Account", fontSize = 12.sp, color = Color.Gray)
-                        Text("Murir Tin Services Ltd", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                    if (bObj != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Amount payable", fontSize = 12.sp, color = Color.Gray)
-                            Text("৳${bObj.totalFare.toInt()}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = brandingColor)
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            if (phase == "input") {
-                Text("Enter Your ${gateway.uppercase()} Wallet Number", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                OutlinedTextField(
-                    value = walletNo,
-                    onValueChange = { walletNo = it },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .testTag("payment_wallet_input"),
-                    singleLine = true
-                )
-                Text("Your personal NID data & wallet keys are kept end-to-end encrypted.", fontSize = 11.sp, color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
-            } else if (phase == "otp") {
-                Text("Enter 4-Digit Verification OTP Code Sent to $walletNo", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                OutlinedTextField(
-                    value = pinOtp,
-                    onValueChange = { pinOtp = it },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .testTag("payment_otp_input"),
-                    singleLine = true
-                )
-            }
-        }
-
-        Button(
-            onClick = {
-                if (phase == "input") {
-                    if (walletNo.length < 11) {
-                        Toast.makeText(context, "Provide valid wallet number", Toast.LENGTH_SHORT).show()
-                    } else {
-                        phase = "otp"
-                    }
-                } else {
-                    if (pinOtp.length != 4) {
-                        Toast.makeText(context, "OTP must consist of 4 digits", Toast.LENGTH_SHORT).show()
-                    } else {
-                        // Success payment trigger!
-                        viewModel.processPayment()
-                    }
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .testTag("payment_continue_button"),
-            colors = ButtonDefaults.buttonColors(containerColor = brandingColor)
-        ) {
-            Text(if (phase == "input") "Verify Wallet Node" else "Confirm & Authorize Fares", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    val expires by viewModel.holdExpires.collectAsStateWithLifecycle()
+    val lang by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val until = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date(expires))
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text(if (lang == "bn") "সিট হোল্ডের সময়সীমা $until" else "Seat hold deadline $until", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(12.dp))
+        Text(if (lang == "bn") "অনলাইনে পেমেন্ট বন্ধ আছে। টাকা কাটা হয়নি এবং টিকিট ইস্যু হয়নি।"
+             else "Online payments are unavailable. You have not been charged and no ticket has been issued.")
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = { viewModel.navigateTo(AppScreen.PassengerHome) }) {
+            Text(if (lang == "bn") "হোমে ফিরুন" else "Return home")
         }
     }
 }
@@ -4185,11 +3310,11 @@ fun PaymentGatewayView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun TicketQrView(viewModel: AppViewModel) {
-    val activeTicketId by viewModel.activeGeneratedTicketId.collectAsState()
+    val activeTicketId by viewModel.activeGeneratedTicketId.collectAsStateWithLifecycle()
     val tickets = viewModel.ticketsHistory.value
     val ticket = tickets.find { it.id == activeTicketId } ?: tickets.lastOrNull()
     val bookings = viewModel.bookingsHistory.value
-    val createdBookingId by viewModel.activeCreatedBookingId.collectAsState()
+    val createdBookingId by viewModel.activeCreatedBookingId.collectAsStateWithLifecycle()
     val booking = bookings.find { it.id == createdBookingId } ?: bookings.lastOrNull()
 
     Column(
@@ -4339,7 +3464,7 @@ fun TicketQrView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun NotificationsView(viewModel: AppViewModel) {
-    val notifs by viewModel.notifications.collectAsState()
+    val notifs by viewModel.notifications.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -4407,8 +3532,6 @@ fun NotificationsView(viewModel: AppViewModel) {
 @Composable
 fun EmergencyHelpView(viewModel: AppViewModel) {
     val context = LocalContext.current
-    var details by remember { mutableStateOf("") }
-    var selectedReportType by remember { mutableStateOf("accident") }
 
     Column(
         modifier = Modifier
@@ -4424,7 +3547,7 @@ fun EmergencyHelpView(viewModel: AppViewModel) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Emergency SOS Dispatch", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = AlertDangerRed)
+            Text("Emergency help", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = AlertDangerRed)
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -4441,7 +3564,7 @@ fun EmergencyHelpView(viewModel: AppViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "NATIONAL EMERGENCY COMPASS",
+                    text = "BANGLADESH",
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     color = AlertDangerRed
@@ -4453,7 +3576,7 @@ fun EmergencyHelpView(viewModel: AppViewModel) {
                     color = AlertDangerRed
                 )
                 Text(
-                    text = "Instant connect with Fire, Police, or Medical Dispatches",
+                    text = "Opens your dialer. You decide whether to call.",
                     textAlign = TextAlign.Center,
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -4477,115 +3600,15 @@ fun EmergencyHelpView(viewModel: AppViewModel) {
                 ) {
                     Icon(Icons.Default.DialerSip, contentDescription = "Call")
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Call Help Center (999)", fontWeight = FontWeight.Bold)
+                    Text("Open dialer (999)", fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Live Incident Logger Form
-        Text("Digital Incident Notification Dispatch", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Report instant track incidents directly to operators control", fontSize = 11.sp, color = Color.Gray)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Selection Grid
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("accident", "breakdown", "safety").forEach { type ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(
-                            if (selectedReportType == type) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(8.dp)
-                        )
-                        .clickable { selectedReportType = type }
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = type.uppercase(),
-                        color = if (selectedReportType == type) Color.White else Color.Black,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = details,
-            onValueChange = { details = it },
-            placeholder = { Text("Kindly detail the situation, location specifics, or symptoms...") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp)
-                .testTag("incident_details_input")
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = {
-                if (details.isEmpty()) {
-                    Toast.makeText(context, "Input incident details first", Toast.LENGTH_SHORT).show()
-                } else {
-                    viewModel.triggerEmergencyReport(selectedReportType, details)
-                    Toast.makeText(context, "Incident log transmitted successfully to authorities.", Toast.LENGTH_LONG).show()
-                    details = ""
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("submit_emergency_report_button")
-        ) {
-            Text("Transmit Digital Incident SOS File")
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Direct Help-Lines Directory list
-        Text("Directory Resources Contacts", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        viewModel.emergencyContacts.forEach { contact ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(contact.serviceName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(contact.phoneNumber, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    }
-                    IconButton(
-                        onClick = {
-                            try {
-                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.phoneNumber}"))
-                                intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Dialer app not available on this device: ${contact.phoneNumber}", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Default.Call, contentDescription = "Call service", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
+        Text("This app cannot dispatch help or submit an emergency report. Use your phone to place the call.",
+             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -4627,13 +3650,13 @@ fun maskEmailAddress(email: String?): String {
 // -------------------------------------------------------------------------
 @Composable
 fun PassengerProfileView(viewModel: AppViewModel) {
-    val user by viewModel.currentUser.collectAsState()
-    val bkHistory by viewModel.bookingsHistory.collectAsState()
-    val tktHistory by viewModel.ticketsHistory.collectAsState()
-    val pmHistory by viewModel.paymentsHistory.collectAsState()
-    val docList by viewModel.identityDocuments.collectAsState()
-    val userDiv by viewModel.userDivision.collectAsState()
-    val userDist by viewModel.userDistrict.collectAsState()
+    val user by viewModel.currentUser.collectAsStateWithLifecycle()
+    val bkHistory by viewModel.bookingsHistory.collectAsStateWithLifecycle()
+    val tktHistory by viewModel.ticketsHistory.collectAsStateWithLifecycle()
+    val pmHistory by viewModel.paymentsHistory.collectAsStateWithLifecycle()
+    val docList by viewModel.identityDocuments.collectAsStateWithLifecycle()
+    val userDiv by viewModel.userDivision.collectAsStateWithLifecycle()
+    val userDist by viewModel.userDistrict.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -4883,7 +3906,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
                 }
             }
 
-            val addresses by viewModel.userAddresses.collectAsState()
+            val addresses by viewModel.userAddresses.collectAsStateWithLifecycle()
             if (addresses.isEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -5176,7 +4199,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
                                         passportExpiry = if (docType == "passport") docExp else null,
                                         imageUrl = docImage
                                     )
-                                    Toast.makeText(context, "Verification document submitted. Waiting for admin approval.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Saved for this session only. No document was sent.", Toast.LENGTH_SHORT).show()
                                     // Reset form
                                     docNum = ""
                                     docFullName = ""
@@ -5188,7 +4211,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Submit Document File For Verification")
+                            Text("Save local document preview")
                         }
                     }
                 }
@@ -5264,7 +4287,10 @@ fun PassengerProfileView(viewModel: AppViewModel) {
                 }
             }
 
-            // --- ACCOUNT TRANSITIONAL TERMINAL AND LOGOUT ---
+            val signedIn by viewModel.signedIn.collectAsStateWithLifecycle(initialValue = false)
+            if (signedIn && user?.role == UserRole.PASSENGER) {
+                key(user?.id) { PassengerPrivacy(viewModel) }
+            }
             Spacer(modifier = Modifier.height(32.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
             Spacer(modifier = Modifier.height(20.dp))
@@ -5272,7 +4298,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             Button(
                 onClick = {
                     viewModel.logout()
-                    Toast.makeText(context, "Signed out securely.", Toast.LENGTH_SHORT).show()
+
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5283,7 +4309,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             ) {
                 Icon(Icons.Default.Logout, contentDescription = "Logout", tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Secure Log Out Now", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Sign out", color = Color.White, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -5291,7 +4317,6 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             Button(
                 onClick = {
                     viewModel.logoutAllSessions()
-                    Toast.makeText(context, "Successfully terminated all other active system sessions.", Toast.LENGTH_LONG).show()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5302,12 +4327,12 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             ) {
                 Icon(Icons.Default.Devices, contentDescription = "Devices", tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign Out From All Other Devices", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Sign out on all devices", color = Color.White, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Murir Tin Security Suite v2.4.0\nMade with ❤️ for Dhaka Commuters",
+                text = "Murir Tin " + com.example.BuildConfig.VERSION_NAME,
                 fontSize = 11.sp,
                 color = Color.LightGray,
                 textAlign = TextAlign.Center,
@@ -5323,16 +4348,9 @@ fun PassengerProfileView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun SettingsView(viewModel: AppViewModel) {
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val adBlockEnabled by viewModel.isAdBlockEnabled.collectAsState()
-    val currentBaseUrl by viewModel.apiBaseUrl.collectAsState()
-    val activeAuthToken by viewModel.userAuthToken.collectAsState()
-
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-
-    var tempBaseUrl by remember(currentBaseUrl) { mutableStateOf(currentBaseUrl) }
-    var tempAuthToken by remember(activeAuthToken) { mutableStateOf(activeAuthToken ?: "") }
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val adBlockEnabled by viewModel.isAdBlockEnabled.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     Scaffold(
         bottomBar = { PassengerBottomBar(viewModel, activeTab = "settings") }
@@ -5441,133 +4459,18 @@ fun SettingsView(viewModel: AppViewModel) {
                     Icon(Icons.Default.RateReview, tint = Color(0xFFF26522), contentDescription = null)
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
-                        Text("Anonymous Incident & Rating Desk", fontWeight = FontWeight.Bold)
-                        Text("Submit complaints or review replies", fontSize = 11.sp, color = Color.Gray)
+                        Text("Private trip notes", fontWeight = FontWeight.Bold)
+                        Text("Save a private note for this session", fontSize = 11.sp, color = Color.Gray)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Developer Dynamic Base URL & Auth Configuration Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Baseline API & Auth Settings",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Inspect, override, or update the live REST endpoints and your active JWT bearer tickets.",
-                        fontSize = 11.sp,
-                        color = Color.Gray
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Base URL Section
-                    Text("API BASE URL (Server)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = tempBaseUrl,
-                        onValueChange = { tempBaseUrl = it },
-                        modifier = Modifier.fillMaxWidth().testTag("api_base_url_input"),
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                        trailingIcon = {
-                            if (tempBaseUrl != currentBaseUrl) {
-                                IconButton(onClick = { tempBaseUrl = currentBaseUrl }) {
-                                    Icon(imageVector = Icons.Default.Refresh, contentDescription = "Revert")
-                                }
-                            }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.updateApiBaseUrl(tempBaseUrl)
-                                android.widget.Toast.makeText(context, "API Base URL updated successfully", android.widget.Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f).testTag("save_base_url_button"),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Save Base", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.resetApiBaseUrl()
-                                tempBaseUrl = "https://ais-dev-33vat5pem7vjvn2gmvbom7-785900183572.asia-east1.run.app/"
-                                android.widget.Toast.makeText(context, "API Base URL reset to Default", android.widget.Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f).testTag("reset_base_url_button"),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Reset Default", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Auth Token Section
-                    Text("JWT AUTHENTICATION TOKEN (Auth)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = tempAuthToken,
-                        onValueChange = { tempAuthToken = it },
-                        modifier = Modifier.fillMaxWidth().testTag("api_auth_token_input"),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                        maxLines = 3,
-                        trailingIcon = {
-                            if (activeAuthToken != null) {
-                                IconButton(
-                                    onClick = {
-                                        clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(activeAuthToken ?: ""))
-                                        android.widget.Toast.makeText(context, "Token Copied to Clipboard", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                ) {
-                                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = "Copy")
-                                }
-                            }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.updateAuthToken(if (tempAuthToken.isEmpty()) null else tempAuthToken)
-                                android.widget.Toast.makeText(context, "Auth credentials customized", android.widget.Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f).testTag("save_auth_token_button"),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Apply Token", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.updateAuthToken(null)
-                                tempAuthToken = ""
-                                android.widget.Toast.makeText(context, "Auth token cleared", android.widget.Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f).testTag("clear_auth_token_button"),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Clear Session", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
+            Text(
+                if (TransitApi.configured) "Service configured" else "Offline browsing only",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
             Button(
@@ -5589,15 +4492,15 @@ fun SettingsView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun DriverDashboardView(viewModel: AppViewModel) {
-    val isTripActive by viewModel.isTripActive.collectAsState()
-    val occupancy by viewModel.simulatedOccupancy.collectAsState()
-    val lastKnownLocationLat by viewModel.simulatedLat.collectAsState()
-    val speedKmh by viewModel.simulatedSpeedKmh.collectAsState()
+    val isTripActive by viewModel.isTripActive.collectAsStateWithLifecycle()
+    val occupancy by viewModel.simulatedOccupancy.collectAsStateWithLifecycle()
+    val lastKnownLocationLat by viewModel.simulatedLat.collectAsStateWithLifecycle()
+    val speedKmh by viewModel.simulatedSpeedKmh.collectAsStateWithLifecycle()
     
-    val driverDocs by viewModel.driverDocumentsDb.collectAsState()
-    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsState()
-    val insDocs by viewModel.vehicleInsuranceDb.collectAsState()
-    val conductors by viewModel.conductorsDb.collectAsState()
+    val driverDocs by viewModel.driverDocumentsDb.collectAsStateWithLifecycle()
+    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsStateWithLifecycle()
+    val insDocs by viewModel.vehicleInsuranceDb.collectAsStateWithLifecycle()
+    val conductors by viewModel.conductorsDb.collectAsStateWithLifecycle()
 
     var showRequirementsDialog by remember { mutableStateOf(false) }
 
@@ -5674,7 +4577,7 @@ fun DriverDashboardView(viewModel: AppViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Trip Broadcasting Status", fontWeight = FontWeight.Bold)
+                        Text("Trip preview", fontWeight = FontWeight.Bold)
                         Text(
                             text = if (isTripActive) "LIVE" else "STOPPED",
                             fontWeight = FontWeight.Bold,
@@ -5692,7 +4595,7 @@ fun DriverDashboardView(viewModel: AppViewModel) {
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Broadcasting Coordinates: (${String.format("%.4f", lastKnownLocationLat)}, ${String.format("%.4f", viewModel.simulatedLng.value)})", fontSize = 11.sp)
+                    Text("Preview coordinates: (${String.format(Locale.US, "%.4f", lastKnownLocationLat)}, ${String.format(Locale.US, "%.4f", viewModel.simulatedLng.value)})", fontSize = 11.sp)
                 }
             }
 
@@ -5796,7 +4699,7 @@ fun DriverDashboardView(viewModel: AppViewModel) {
                         Icon(Icons.Default.QrCode, contentDescription = "Police Inspection", tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Inspect Papers", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Police Stops View QR", fontSize = 10.sp, color = Color.DarkGray)
+                        Text("Document summary", fontSize = 10.sp, color = Color.DarkGray)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "Quick Display",
@@ -5977,9 +4880,9 @@ fun DriverDashboardView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun DriverActiveTripView(viewModel: AppViewModel) {
-    val speedKmh by viewModel.simulatedSpeedKmh.collectAsState()
-    val occupancy by viewModel.simulatedOccupancy.collectAsState()
-    val currentLat by viewModel.simulatedLat.collectAsState()
+    val speedKmh by viewModel.simulatedSpeedKmh.collectAsStateWithLifecycle()
+    val occupancy by viewModel.simulatedOccupancy.collectAsStateWithLifecycle()
+    val currentLat by viewModel.simulatedLat.collectAsStateWithLifecycle()
 
     var mockDelayMins by remember { mutableStateOf("10") }
     var delayCauseText by remember { mutableStateOf("Construction hold up") }
@@ -6047,14 +4950,14 @@ fun DriverActiveTripView(viewModel: AppViewModel) {
                 val mins = mockDelayMins.toIntOrNull() ?: 10
                 if (delayCauseText.isNotEmpty()) {
                     viewModel.reportDelayAlertFromDriver(mins, delayCauseText)
-                    Toast.makeText(context, "Delayed broadcast signal sent.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Delay saved in this preview only.", Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("submit_driver_delay_alert_button")
         ) {
-            Text("Broadcast Delay Warning Sign", fontWeight = FontWeight.Bold)
+            Text("Preview delay warning", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -6076,7 +4979,7 @@ fun DriverScannerView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun DriverOccupancyView(viewModel: AppViewModel) {
-    val occupancy by viewModel.simulatedOccupancy.collectAsState()
+    val occupancy by viewModel.simulatedOccupancy.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(
@@ -6183,8 +5086,8 @@ fun DriverOccupancyView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun AdminDashboardView(viewModel: AppViewModel) {
-    val auditHistory by viewModel.auditLogs.collectAsState()
-    val bkHistory by viewModel.bookingsHistory.collectAsState()
+    val auditHistory by viewModel.auditLogs.collectAsStateWithLifecycle()
+    val bkHistory by viewModel.bookingsHistory.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var weatherDispatchText by remember { mutableStateOf("Severe monsoon downpour warning near Sayedabad.") }
@@ -6271,7 +5174,7 @@ fun AdminDashboardView(viewModel: AppViewModel) {
         Spacer(modifier = Modifier.height(16.dp))
 
         // Broadcast standard notifications info to devices
-        Text("Broadcast System Alert to Devices", fontWeight = FontWeight.Bold)
+        Text("Local alert preview", fontWeight = FontWeight.Bold)
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -6299,14 +5202,14 @@ fun AdminDashboardView(viewModel: AppViewModel) {
                         viewModel.adminBroadcastTitle.value = title
                         viewModel.adminBroadcastMessage.value = message
                         viewModel.sendAdminGeneralNotification()
-                        Toast.makeText(context, "Broadcasting push sent", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Preview saved on this device only.", Toast.LENGTH_SHORT).show()
                         title = ""
                         message = ""
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                 ) {
-                    Text("Broadcast FCM Push Notice", fontWeight = FontWeight.Bold)
+                    Text("Preview notification", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -6415,12 +5318,12 @@ fun PassengerBottomBar(viewModel: AppViewModel, activeTab: String) {
 @Composable
 fun LocationSetupScreenView(viewModel: AppViewModel) {
     val context = LocalContext.current
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val selectedCity by viewModel.selectedCity.collectAsState()
-    val searchQuery by viewModel.locationSearchQuery.collectAsState()
-    val selectedPickup by viewModel.selectedPickupLocation.collectAsState()
-    val isLocationSheetOpen by viewModel.isLocationSheetOpen.collectAsState()
-    val locationErrorMessage by viewModel.locationErrorMessage.collectAsState()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.locationSearchQuery.collectAsStateWithLifecycle()
+    val selectedPickup by viewModel.selectedPickupLocation.collectAsStateWithLifecycle()
+    val isLocationSheetOpen by viewModel.isLocationSheetOpen.collectAsStateWithLifecycle()
+    val locationErrorMessage by viewModel.locationErrorMessage.collectAsStateWithLifecycle()
 
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -6688,8 +5591,8 @@ fun LocationSetupScreenView(viewModel: AppViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedbackRatingView(viewModel: AppViewModel) {
-    val feedbackList by viewModel.commentsFeedbackList.collectAsState()
-    val currentUser by viewModel.currentUser.collectAsState()
+    val feedbackList by viewModel.commentsFeedbackList.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
 
     var inputRating by remember { mutableStateOf(5) }
     var inputDescription by remember { mutableStateOf("") }
@@ -6794,27 +5697,7 @@ fun FeedbackRatingView(viewModel: AppViewModel) {
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Upload screenshot mock
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (simulatedAttachedFile != null) "📎 Ticket_Proof_Snapshot.png" else "No file selected",
-                            color = if (simulatedAttachedFile != null) Color(0xFF006A4E) else Color.Gray,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedButton(
-                            onClick = { simulatedAttachedFile = "uploaded_proof_url.png" },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF26522)),
-                            border = BorderStroke(1.dp, Color(0xFFF26522)),
-                            modifier = Modifier.testTag("attach_file_feedback_btn")
-                        ) {
-                            Text("Attach Proof Snapshot", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+                    Text("Local notes are cleared when you sign out.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -6829,14 +5712,14 @@ fun FeedbackRatingView(viewModel: AppViewModel) {
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E)),
                         modifier = Modifier.fillMaxWidth().testTag("submit_feedback_form_btn")
                     ) {
-                        Text("Anonymous Submit Feedback", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Save local note", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
         // Feedback Logs & Historic Activity (Admin can also respond here)
-        Text("Public Passenger Queries & Audited Feedback", fontWeight = FontWeight.Bold, color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text("Notes on this device", fontWeight = FontWeight.Bold, color = Color.White, style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(12.dp))
 
         if (feedbackList.isEmpty()) {
@@ -6959,12 +5842,12 @@ fun FeedbackRatingView(viewModel: AppViewModel) {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AddAddressView(viewModel: AppViewModel) {
-    val user by viewModel.currentUser.collectAsState()
-    val token by viewModel.userAuthToken.collectAsState()
-    val errorState by viewModel.addressErrorState.collectAsState()
-    val successState by viewModel.addressSuccessState.collectAsState()
+    val user by viewModel.currentUser.collectAsStateWithLifecycle()
+    val signedIn by viewModel.signedIn.collectAsStateWithLifecycle(initialValue = false)
+    val errorState by viewModel.addressErrorState.collectAsStateWithLifecycle()
+    val successState by viewModel.addressSuccessState.collectAsStateWithLifecycle()
 
-    if (user == null || token == null) {
+    if (user == null || !signedIn) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color(0xFF006A4E), modifier = Modifier.size(64.dp))
@@ -6983,7 +5866,7 @@ fun AddAddressView(viewModel: AppViewModel) {
         return
     }
 
-    var fullName by remember { mutableStateOf("MD Abrar Jawad") }
+    var fullName by remember { mutableStateOf(user?.fullName.orEmpty()) }
     var phoneNumber by remember { mutableStateOf("+8801") }
     
     val divisions = viewModel.divisionsAndDistricts.keys.toList()
@@ -7272,7 +6155,6 @@ fun AddAddressView(viewModel: AppViewModel) {
                             is_default = isDefault
                         )
                         
-                        android.util.Log.d("AppScreens", "Submitting address info details payload: $payload")
                         viewModel.saveUserAddress(payload) {
                             Toast.makeText(context, "Address saved successfully.", Toast.LENGTH_SHORT).show()
                             viewModel.navigateTo(AppScreen.PassengerProfileView)
@@ -7293,9 +6175,9 @@ fun AddAddressView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun EmailOtpScreenView(viewModel: AppViewModel) {
-    val email = viewModel.tempRegEmail.ifEmpty { viewModel.currentUser.value?.email ?: "user@example.com" }
+    val email = viewModel.tempRegEmail
     var code by remember { mutableStateOf("") }
-    val cooldown by viewModel.emailOtpCooldown.collectAsState()
+    val cooldown by viewModel.emailOtpCooldown.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Scaffold { padding ->
@@ -7331,7 +6213,7 @@ fun EmailOtpScreenView(viewModel: AppViewModel) {
                 value = code,
                 onValueChange = { code = it },
                 label = { Text("6-Digit OTP Code") },
-                placeholder = { Text("Enter 654321") },
+                placeholder = { Text("Enter six digits") },
                 modifier = Modifier.fillMaxWidth().testTag("email_otp_input"),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -7343,13 +6225,7 @@ fun EmailOtpScreenView(viewModel: AppViewModel) {
 
             Button(
                 onClick = {
-                    val verified = viewModel.verifyEmailOtp(email, code)
-                    if (verified || code == "654321") {
-                        Toast.makeText(context, "Email verification successful!", Toast.LENGTH_SHORT).show()
-                        viewModel.navigateTo(AppScreen.PhoneOtp)
-                    } else {
-                        Toast.makeText(context, "Incorrect OTP! Try 654321.", Toast.LENGTH_SHORT).show()
-                    }
+                    viewModel.verifyEmailOtp(email, code)
                 },
                 modifier = Modifier.fillMaxWidth().testTag("verify_email_otp_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E))
@@ -7366,7 +6242,6 @@ fun EmailOtpScreenView(viewModel: AppViewModel) {
                     onClick = {
                         if (cooldown == 0) {
                             viewModel.triggerSendEmailOtp(email)
-                            Toast.makeText(context, "OTP Sent!", Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = cooldown == 0
@@ -7386,9 +6261,9 @@ fun EmailOtpScreenView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun PhoneOtpScreenView(viewModel: AppViewModel) {
-    val phone = viewModel.tempRegPhone.ifEmpty { viewModel.currentUser.value?.phoneNumber ?: "+8801700000000" }
+    val phone = viewModel.tempRegPhone
     var code by remember { mutableStateOf("") }
-    val cooldown by viewModel.phoneOtpCooldown.collectAsState()
+    val cooldown by viewModel.phoneOtpCooldown.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Scaffold { padding ->
@@ -7424,7 +6299,7 @@ fun PhoneOtpScreenView(viewModel: AppViewModel) {
                 value = code,
                 onValueChange = { code = it },
                 label = { Text("6-Digit OTP Code") },
-                placeholder = { Text("Enter 123456") },
+                placeholder = { Text("Enter six digits") },
                 modifier = Modifier.fillMaxWidth().testTag("phone_otp_input"),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -7436,29 +6311,7 @@ fun PhoneOtpScreenView(viewModel: AppViewModel) {
 
             Button(
                 onClick = {
-                    val verified = viewModel.verifySmsOtp(phone, code)
-                    if (verified || code == "123456") {
-                        Toast.makeText(context, "Phone verification successful!", Toast.LENGTH_SHORT).show()
-                        
-                        // Register passenger with all fields (Full Name, Username, Email, Phone, Password)
-                        val regUsername = viewModel.tempRegUsername.ifEmpty { "username_${System.currentTimeMillis() % 1000}" }
-                        val regPass = viewModel.tempRegPass.ifEmpty { "password" }
-                        viewModel.registerPassenger(
-                            fullName = viewModel.tempRegName.ifEmpty { "Aesthetic Passenger" },
-                            email = viewModel.tempRegEmail.ifEmpty { "user@example.com" },
-                            username = regUsername,
-                            phone = phone,
-                            pass = regPass
-                        )
-
-                        // Login securely using username or phone
-                        viewModel.loginPassenger(regUsername, regPass)
-                        
-                        // Transition to identity choose method option
-                        viewModel.navigateTo(AppScreen.ChooseVerificationMethod)
-                    } else {
-                        Toast.makeText(context, "Incorrect OTP! Try 123456.", Toast.LENGTH_SHORT).show()
-                    }
+                    viewModel.verifySmsOtp(phone, code)
                 },
                 modifier = Modifier.fillMaxWidth().testTag("verify_phone_otp_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E))
@@ -7475,7 +6328,6 @@ fun PhoneOtpScreenView(viewModel: AppViewModel) {
                     onClick = {
                         if (cooldown == 0) {
                             viewModel.triggerSendSmsOtp(phone)
-                            Toast.makeText(context, "SMS Sent!", Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = cooldown == 0
@@ -7544,8 +6396,6 @@ fun ForgotPasswordScreenView(viewModel: AppViewModel) {
                         Toast.makeText(context, "Please enter your account email or phone number.", Toast.LENGTH_SHORT).show()
                     } else {
                         viewModel.triggerForgotPassword(emailOrPhone)
-                        Toast.makeText(context, "Verification code sent if your account exists. Check your inbox/messages.", Toast.LENGTH_LONG).show()
-                        viewModel.navigateTo(AppScreen.ResetPassword)
                     }
                 },
                 modifier = Modifier.fillMaxWidth().testTag("forgot_password_send_button"),
@@ -7562,11 +6412,11 @@ fun ForgotPasswordScreenView(viewModel: AppViewModel) {
 // -------------------------------------------------------------------------
 @Composable
 fun ResetPasswordScreenView(viewModel: AppViewModel) {
-    val target = viewModel.passwordResetTarget.collectAsState().value
+    val target = viewModel.passwordResetTarget.collectAsStateWithLifecycle().value
     var otpCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    val isConfirmed by viewModel.passwordResetCodeConfirmed.collectAsState()
+    val isConfirmed by viewModel.passwordResetCodeConfirmed.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Scaffold { padding ->
@@ -7590,7 +6440,7 @@ fun ResetPasswordScreenView(viewModel: AppViewModel) {
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            Text("Set Secure Password", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Set Password (12–128 characters)", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text("Verifying security parameters for $target", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(24.dp))
@@ -7600,7 +6450,7 @@ fun ResetPasswordScreenView(viewModel: AppViewModel) {
                     value = otpCode,
                     onValueChange = { otpCode = it },
                     label = { Text("Verification OTP Code") },
-                    placeholder = { Text("Enter mock code (123456 / 654321)") },
+                    placeholder = { Text("Enter six digits") },
                     modifier = Modifier.fillMaxWidth().testTag("reset_password_otp_input"),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -7612,12 +6462,7 @@ fun ResetPasswordScreenView(viewModel: AppViewModel) {
 
                 Button(
                     onClick = {
-                        val ver = viewModel.verifyForgotPasswordCode(target, otpCode)
-                        if (ver) {
-                            Toast.makeText(context, "Verification Successful! Define new password below.", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "Incorrect Code! Please check and try again.", Toast.LENGTH_SHORT).show()
-                        }
+                        viewModel.verifyForgotPasswordCode(target, otpCode)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E))
@@ -7649,12 +6494,10 @@ fun ResetPasswordScreenView(viewModel: AppViewModel) {
                     onClick = {
                         if (newPassword != confirmPassword) {
                             Toast.makeText(context, "Passwords do not match!", Toast.LENGTH_SHORT).show()
-                        } else if (newPassword.length < 6) {
-                            Toast.makeText(context, "Password must be at least 6 characters.", Toast.LENGTH_SHORT).show()
+                        } else if (newPassword.length !in 12..128) {
+                            Toast.makeText(context, "Password must be 12 to 128 characters.", Toast.LENGTH_SHORT).show()
                         } else {
                             viewModel.performResetPassword(newPassword)
-                            Toast.makeText(context, "Password updated successfully! All other devices logged out.", Toast.LENGTH_LONG).show()
-                            viewModel.navigateTo(AppScreen.PassengerLogin)
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("reset_password_submit_button"),
@@ -7710,7 +6553,7 @@ fun ChooseVerificationMethodScreenView(viewModel: AppViewModel) {
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text("Verify with Bangladesh NID", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Instant national verification via Secure API Node", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f))
+                        Text("Local preview only. No government verification.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f))
                     }
                 }
             }
@@ -7783,7 +6626,7 @@ fun IdentityVerificationScreenView(viewModel: AppViewModel) {
                     Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Submit Identity Documents", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("Identity preview (local only)", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             }
 
             Text("Provide Identification Parameters", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -7907,14 +6750,14 @@ fun IdentityVerificationScreenView(viewModel: AppViewModel) {
                             nationality = if (docType == "passport") nationality else "Bangladeshi",
                             passportExpiry = if (docType == "passport") passportExpiry else null
                         )
-                        Toast.makeText(context, "Secure Document Encrypted & Submitted Successful!", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Local preview saved for this session only.", Toast.LENGTH_LONG).show()
                         viewModel.navigateTo(AppScreen.PassengerHome)
                     }
                 },
                 modifier = Modifier.fillMaxWidth().testTag("submit_identity_document_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006A4E))
             ) {
-                Text("Secure Submit & Complete", color = Color.White)
+                Text("Save local preview", color = Color.White)
             }
         }
     }
@@ -8013,9 +6856,9 @@ fun GlobalAccessInfoScreenView(viewModel: AppViewModel) {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DriverDocumentsScreenView(viewModel: AppViewModel, initialTab: String = "driving_licence") {
-    val driverDocs by viewModel.driverDocumentsDb.collectAsState()
-    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsState()
-    val insuranceDocs by viewModel.vehicleInsuranceDb.collectAsState()
+    val driverDocs by viewModel.driverDocumentsDb.collectAsStateWithLifecycle()
+    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsStateWithLifecycle()
+    val insuranceDocs by viewModel.vehicleInsuranceDb.collectAsStateWithLifecycle()
 
     var docType by remember { mutableStateOf(initialTab) }
     var docNum by remember { mutableStateOf("") }
@@ -8169,7 +7012,7 @@ fun DriverDocumentsScreenView(viewModel: AppViewModel, initialTab: String = "dri
             }
 
             Text(
-                text = "Secure document repository containing encrypted operator identification papers and verified coach fitness certifications.",
+                text = "Local preview only. Use sample records. Files are not uploaded.",
                 fontSize = 12.sp,
                 color = Color.Gray
             )
@@ -8563,7 +7406,7 @@ fun DriverDocumentsScreenView(viewModel: AppViewModel, initialTab: String = "dri
                             }
 
                             if (success) {
-                                Toast.makeText(context, "Document Securely Encrypted and Uploaded for review!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Local preview saved. No file was uploaded.", Toast.LENGTH_LONG).show()
                                 docNum = ""
                                 frontImgUri = null
                                 frontImgName = null
@@ -8598,7 +7441,7 @@ fun DriverDocumentsScreenView(viewModel: AppViewModel, initialTab: String = "dri
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Encrypted parameters are masked on device screen. Authenticate authorized admin panels to reveal credentials.",
+                text = "This preview is local. Use sample information only.",
                 fontSize = 11.sp,
                 color = Color.Gray,
                 modifier = Modifier.padding(bottom = 12.dp)
@@ -8738,7 +7581,7 @@ fun DriverDocumentsScreenView(viewModel: AppViewModel, initialTab: String = "dri
                                 backImgSize = "2.1 MB"
                             }
                             showPickerDialogForSide = null
-                            Toast.makeText(context, "Camera capture loaded successfully", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Sample image selected", Toast.LENGTH_SHORT).show()
                         }
                     )
 
@@ -8776,7 +7619,7 @@ fun DriverDocumentsScreenView(viewModel: AppViewModel, initialTab: String = "dri
                                 backImgSize = "1.1 MB"
                             }
                             showPickerDialogForSide = null
-                            Toast.makeText(context, "PDF layout attached successfully!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Sample PDF selected", Toast.LENGTH_SHORT).show()
                         }
                     )
 
@@ -9135,7 +7978,7 @@ fun VehicleDocumentsScreenView(viewModel: AppViewModel) {
 // =========================================================================
 @Composable
 fun ConductorInfoScreenView(viewModel: AppViewModel) {
-    val conductors by viewModel.conductorsDb.collectAsState()
+    val conductors by viewModel.conductorsDb.collectAsStateWithLifecycle()
 
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -9310,9 +8153,9 @@ fun ConductorInfoScreenView(viewModel: AppViewModel) {
 // =========================================================================
 @Composable
 fun PoliceDocumentScreenView(viewModel: AppViewModel) {
-    val driverDocs by viewModel.driverDocumentsDb.collectAsState()
-    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsState()
-    val insDocs by viewModel.vehicleInsuranceDb.collectAsState()
+    val driverDocs by viewModel.driverDocumentsDb.collectAsStateWithLifecycle()
+    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsStateWithLifecycle()
+    val insDocs by viewModel.vehicleInsuranceDb.collectAsStateWithLifecycle()
 
     Scaffold { padding ->
         Column(
@@ -9331,7 +8174,7 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
                     Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Police Inspection Screen", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Document summary", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
 
             // CRITICAL SAFEGUARD WARNING: Read-Only, NO personal passengers, NO edits
@@ -9343,14 +8186,14 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
             ) {
                 Column {
                     Text(
-                        "👮 TRAFFIC POLICE STOP MODE (READ-ONLY)",
+                        "LOCAL DOCUMENT PREVIEW",
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF006064),
                         fontSize = 12.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "This mode allows traffic police, BRTA auditors or highway patrols to instantly check vehicle permits, license and insurance states. This view is read-only. No passenger bookings are displayed.",
+                        "This is a local preview. It does not certify a licence, registration or policy.",
                         fontSize = 10.sp,
                         color = Color(0xFF00838F)
                     )
@@ -9359,47 +8202,7 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Digital QR Seal representing certificate
-            Card(
-                modifier = Modifier.width(220.dp).padding(vertical = 12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(2.dp, Color.Black)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("BRTA OFFICIAL AUDIT QR", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // QR representation using block symbols
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier
-                            .background(Color.White)
-                            .padding(8.dp)
-                    ) {
-                        repeat(7) { rowIndex ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                repeat(7) { colIndex ->
-                                    val isFilled = (rowIndex + colIndex) % 2 == 0 || (rowIndex in 0..2 && colIndex in 0..2) || (rowIndex in 4..6 && colIndex in 4..6)
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .background(if (isFilled) Color.Black else Color.White)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("CERTIFICATE ID", fontSize = 10.sp, color = Color.Gray)
-                    Text("CRT-DHAKA-83921Z", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                }
-            }
-
-            Text("BRTA LICENSE & REGISTRY REPORT", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Saved document details", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(modifier = Modifier.height(12.dp))
 
             // DRIVER PAPERS SUMMARY
@@ -9417,11 +8220,9 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
                         Text("❌ Driving Licence NOT UPLOADED in Wallet", fontSize = 11.sp, color = AlertDangerRed, fontWeight = FontWeight.Bold)
                     } else {
                         val decDl = UserIdentityDocument.decrypt(dl.documentNumberEncrypted)
-                        Text("Driver ID / Name: MD. Abul Kalam", fontSize = 11.sp)
                         Text("Driving license: $decDl", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("Issuing authority: BRTA Dhaka Unit", fontSize = 11.sp)
                         Text("Valid until: ${dl.expiryDate}", fontSize = 11.sp)
-                        Text("Official Verification: STATUS '${dl.verificationStatus.uppercase()}'", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = SuccessGreen)
+                        Text("Local review '${dl.verificationStatus.uppercase()}'", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = SuccessGreen)
                     }
                 }
             }
@@ -9443,11 +8244,10 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
                         Text("❌ Vehicle Registration NOT FOUND", fontSize = 11.sp, color = AlertDangerRed)
                     } else {
                         val decRc = UserIdentityDocument.decrypt(rc.documentNumberEncrypted)
-                        Text("Bus Plate Registration: Dhaka Metro Ba-11-7362", fontSize = 11.sp)
                         Text("Reg Certification ID: $decRc", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text("Fitness Certificate: ${fit?.let { UserIdentityDocument.decrypt(it.documentNumberEncrypted) } ?: "Missing"}", fontSize = 11.sp)
                         Text("Fitness Expiry: ${fit?.expiryDate ?: "Missing"}", fontSize = 11.sp)
-                        Text("Official Registration: STATUS '${rc.verificationStatus.uppercase()}'", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = SuccessGreen)
+                        Text("Local review '${rc.verificationStatus.uppercase()}'", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = SuccessGreen)
                     }
                 }
             }
@@ -9471,7 +8271,7 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
                         Text("Insurance Carrier: ${ins.insuranceCompanyName}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text("Policy Policy No: $decIns", fontSize = 11.sp)
                         Text("Policy Valid Target: ${ins.expiryDate}", fontSize = 11.sp)
-                        Text("Policy state: APPROVED STATUS '${ins.verificationStatus.uppercase()}'", fontSize = 11.sp, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                        Text("Local review '${ins.verificationStatus.uppercase()}'", fontSize = 11.sp, color = SuccessGreen, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -9484,9 +8284,9 @@ fun PoliceDocumentScreenView(viewModel: AppViewModel) {
 // =========================================================================
 @Composable
 fun AdminDocumentApprovalScreenView(viewModel: AppViewModel) {
-    val driverDocs by viewModel.driverDocumentsDb.collectAsState()
-    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsState()
-    val conductors by viewModel.conductorsDb.collectAsState()
+    val driverDocs by viewModel.driverDocumentsDb.collectAsStateWithLifecycle()
+    val vehicleDocs by viewModel.vehicleDocumentsDb.collectAsStateWithLifecycle()
+    val conductors by viewModel.conductorsDb.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableStateOf("driver") } // "driver", "vehicle", "conductor"
     var rejectionReasonInput by remember { mutableStateOf("") }

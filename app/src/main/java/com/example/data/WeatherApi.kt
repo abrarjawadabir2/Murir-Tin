@@ -2,10 +2,6 @@ package com.example.data
 
 import retrofit2.http.GET
 import retrofit2.http.Query
-import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 data class OpenWeatherResponse(
     val main: WeatherMain?,
@@ -34,14 +30,5 @@ interface OpenWeatherService {
 }
 
 object WeatherRetrofitClient {
-    private val moshi = Moshi.Builder()
-        .add(KotlinJsonAdapterFactory())
-        .build()
-
-    val service: OpenWeatherService
-        get() = Retrofit.Builder()
-            .baseUrl(DynamicApiConfig.baseUrl)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-            .create(OpenWeatherService::class.java)
+    val service by lazy { TransitApi.service(OpenWeatherService::class.java) }
 }

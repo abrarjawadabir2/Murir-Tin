@@ -21,6 +21,12 @@ class LocationManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun getLocationUpdates(intervalMs: Long = 10000L): Flow<Location> = callbackFlow {
+        if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            close(SecurityException("Location permission required"))
+            return@callbackFlow
+        }
+        require(intervalMs >= 1000)
         val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
             .setMinUpdateIntervalMillis(intervalMs / 2)
             .build()

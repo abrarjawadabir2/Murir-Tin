@@ -2,263 +2,87 @@ package com.example.data.local
 
 import android.content.Context
 import androidx.room.*
-import com.example.data.User
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.data.TransitApi
 import com.example.data.UserAddress
-import com.example.data.UserRole
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
-@Entity(tableName = "cached_users")
-data class CachedUser(
-    @PrimaryKey val id: String,
-    val phoneNumber: String,
-    val phoneVerified: Boolean,
-    val email: String?,
-    val emailVerified: Boolean,
-    val username: String?,
-    val fullName: String,
-    val role: String,
-    val isActive: Boolean,
-    val accountStatus: String
-)
-
-@Entity(tableName = "cached_user_addresses")
-data class CachedUserAddress(
-    @PrimaryKey val id: String,
-    val user_id: String,
-    val full_name: String,
-    val phone_number: String,
-    val division_id: Long,
-    val district_id: Long,
-    val area: String,
-    val road_or_village: String,
-    val house_or_holding: String?,
-    val landmark: String?,
-    val postal_code: String?,
-    val address_type: String,
-    val is_default: Boolean,
-    val created_at: String?,
-    val updated_at: String?
-)
+@Entity(tableName = "address_cache", primaryKeys = ["owner", "id"])
+data class AddressEntry(val owner: String, val id: String, val ciphertext: String, val fetched: Long)
 
 @Dao
-interface CacheDao {
-    // User profile caching methods
-    @Query("SELECT * FROM cached_users LIMIT 1")
-    fun getCachedUser(): Flow<CachedUser?>
+abstract class CacheDao {
+    @Query("SELECT * FROM address_cache WHERE owner=:owner AND fetched>=:since ORDER BY id")
+    abstract suspend fun entries(owner: String, since: Long): List<AddressEntry>
 
-    @Query("SELECT * FROM cached_users LIMIT 1")
-    suspend fun getCachedUserOnce(): CachedUser?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertUser(user: CachedUser)
-
-    @Query("DELETE FROM cached_users")
-    suspend fun clearUser()
-
-    // Address caching methods
-    @Query("SELECT * FROM cached_user_addresses WHERE user_id = :userId")
-    fun getCachedAddressesForUser(userId: String): Flow<List<CachedUserAddress>>
-
-    @Query("SELECT * FROM cached_user_addresses WHERE user_id = :userId")
-    suspend fun getCachedAddressesOnce(userId: String): List<CachedUserAddress>
-
-    @Query("SELECT * FROM cached_user_addresses WHERE id = :id LIMIT 1")
-    suspend fun getCachedAddressById(id: String): CachedUserAddress?
+    @Query("DELETE FROM address_cache WHERE owner=:owner AND fetched>0")
+    abstract suspend fun clear(owner: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAddress(address: CachedUserAddress)
+    abstract suspend fun insert(entries: List<AddressEntry>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAddresses(addresses: List<CachedUserAddress>)
-
-    @Query("DELETE FROM cached_user_addresses WHERE id = :id")
-    suspend fun deleteAddressById(id: String)
-
-    @Query("DELETE FROM cached_user_addresses WHERE user_id = :userId")
-    suspend fun clearAddressesForUser(userId: String)
+    @Transaction
+    open suspend fun replace(owner: String, entries: List<AddressEntry>) {
+        clear(owner)
+        insert(entries)
+    }
 }
 
-@Database(
-    entities = [CachedUser::class, CachedUserAddress::class],
-    version = 1,
-    exportSchema = false
-)
+@Database(entities = [AddressEntry::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun cacheDao(): CacheDao
 
     companion object {
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
-
-        fun getDatabase(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "murir_tin_offline_db"
-                )
-                .fallbackToDestructiveMigration()
-                .build()
-                INSTANCE = instance
-                instance
+        // Legacy rows included unverified guest IDs. Preserve the data encrypted and
+        // quarantined (fetched = 0). Never grant access based on a v1 profile.
+        val migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE address_cache (owner TEXT NOT NULL, id TEXT NOT NULL, ciphertext TEXT NOT NULL, fetched INTEGER NOT NULL, PRIMARY KEY(owner,id))")
+                for (table in listOf("cached_users", "cached_user_addresses")) {
+                    db.query("SELECT * FROM $table").use { rows ->
+                        while (rows.moveToNext()) {
+                            val json = JSONObject()
+                            rows.columnNames.forEachIndexed { i, field -> json.put(field, rows.getString(i) ?: JSONObject.NULL) }
+                            val id = json.getString("id")
+                            val owner = "legacy:$table:" + json.optString("user_id", id)
+                            val ciphertext = PrivateStorage.seal(json.toString(), "$owner:$id")
+                            db.execSQL("INSERT INTO address_cache VALUES(?,?,?,0)", arrayOf(owner, id, ciphertext))
+                        }
+                    }
+                    db.execSQL("DROP TABLE $table")
+                }
             }
+        }
+
+        @Volatile private var instance: AppDatabase? = null
+        fun getDatabase(context: Context): AppDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "murir_tin_offline_db")
+                .addMigrations(migration).build().also { instance = it }
         }
     }
 }
 
-class LocalCacheRepository(private val cacheDao: CacheDao) {
+class LocalCacheRepository(private val dao: CacheDao) {
+    private val adapter by lazy { TransitApi.moshi.adapter(UserAddress::class.java) }
+    private fun purpose(owner: String, id: String) = com.example.BuildConfig.API_ORIGIN + ":$owner:$id"
 
-    val cachedUser: Flow<User?> = cacheDao.getCachedUser().map { cached ->
-        cached?.let {
-            User(
-                id = it.id,
-                phoneNumber = it.phoneNumber,
-                phoneVerified = it.phoneVerified,
-                email = it.email,
-                emailVerified = it.emailVerified,
-                username = it.username,
-                fullName = it.fullName,
-                role = try { UserRole.valueOf(it.role) } catch (e: Exception) { UserRole.PASSENGER },
-                isActive = it.isActive,
-                accountStatus = it.accountStatus
-            )
+    suspend fun replace(owner: String, addresses: List<UserAddress>) = withContext(Dispatchers.IO) {
+        require(addresses.all { it.user_id == owner && it.id.isNotBlank() })
+        val entries = addresses.map {
+            AddressEntry(owner, it.id, PrivateStorage.seal(adapter.toJson(it), purpose(owner, it.id)), System.currentTimeMillis())
+        }
+        dao.replace(owner, entries)
+    }
+
+    suspend fun recent(owner: String): List<UserAddress> = withContext(Dispatchers.IO) {
+        dao.entries(owner, System.currentTimeMillis() - 86400000L).mapNotNull {
+            adapter.fromJson(PrivateStorage.open(it.ciphertext, purpose(owner, it.id)))
+                ?.takeIf { row -> row.user_id == owner && row.id == it.id }
         }
     }
 
-    suspend fun getCachedUserOnce(): User? {
-        return cacheDao.getCachedUserOnce()?.let {
-            User(
-                id = it.id,
-                phoneNumber = it.phoneNumber,
-                phoneVerified = it.phoneVerified,
-                email = it.email,
-                emailVerified = it.emailVerified,
-                username = it.username,
-                fullName = it.fullName,
-                role = try { UserRole.valueOf(it.role) } catch (e: Exception) { UserRole.PASSENGER },
-                isActive = it.isActive,
-                accountStatus = it.accountStatus
-            )
-        }
-    }
-
-    fun getCachedAddresses(userId: String): Flow<List<UserAddress>> {
-        return cacheDao.getCachedAddressesForUser(userId).map { list ->
-            list.map {
-                UserAddress(
-                    id = it.id,
-                    user_id = it.user_id,
-                    full_name = it.full_name,
-                    phone_number = it.phone_number,
-                    division_id = it.division_id,
-                    district_id = it.district_id,
-                    area = it.area,
-                    road_or_village = it.road_or_village,
-                    house_or_holding = it.house_or_holding,
-                    landmark = it.landmark,
-                    postal_code = it.postal_code,
-                    address_type = it.address_type,
-                    is_default = it.is_default,
-                    created_at = it.created_at,
-                    updated_at = it.updated_at
-                )
-            }
-        }
-    }
-
-    suspend fun getCachedAddressesOnce(userId: String): List<UserAddress> {
-        return cacheDao.getCachedAddressesOnce(userId).map {
-            UserAddress(
-                id = it.id,
-                user_id = it.user_id,
-                full_name = it.full_name,
-                phone_number = it.phone_number,
-                division_id = it.division_id,
-                district_id = it.district_id,
-                area = it.area,
-                road_or_village = it.road_or_village,
-                house_or_holding = it.house_or_holding,
-                landmark = it.landmark,
-                postal_code = it.postal_code,
-                address_type = it.address_type,
-                is_default = it.is_default,
-                created_at = it.created_at,
-                updated_at = it.updated_at
-            )
-        }
-    }
-
-    suspend fun saveUser(user: User) {
-        cacheDao.insertUser(
-            CachedUser(
-                id = user.id,
-                phoneNumber = user.phoneNumber,
-                phoneVerified = user.phoneVerified,
-                email = user.email,
-                emailVerified = user.emailVerified,
-                username = user.username,
-                fullName = user.fullName,
-                role = user.role.name,
-                isActive = user.isActive,
-                accountStatus = user.accountStatus
-            )
-        )
-    }
-
-    suspend fun clearUser() {
-        cacheDao.clearUser()
-    }
-
-    suspend fun saveAddress(address: UserAddress) {
-        cacheDao.insertAddress(
-            CachedUserAddress(
-                id = address.id,
-                user_id = address.user_id,
-                full_name = address.full_name,
-                phone_number = address.phone_number,
-                division_id = address.division_id,
-                district_id = address.district_id,
-                area = address.area,
-                road_or_village = address.road_or_village,
-                house_or_holding = address.house_or_holding,
-                landmark = address.landmark,
-                postal_code = address.postal_code,
-                address_type = address.address_type,
-                is_default = address.is_default,
-                created_at = address.created_at,
-                updated_at = address.updated_at
-            )
-        )
-    }
-
-    suspend fun saveAddresses(addresses: List<UserAddress>) {
-        cacheDao.insertAddresses(addresses.map { address ->
-            CachedUserAddress(
-                id = address.id,
-                user_id = address.user_id,
-                full_name = address.full_name,
-                phone_number = address.phone_number,
-                division_id = address.division_id,
-                district_id = address.district_id,
-                area = address.area,
-                road_or_village = address.road_or_village,
-                house_or_holding = address.house_or_holding,
-                landmark = address.landmark,
-                postal_code = address.postal_code,
-                address_type = address.address_type,
-                is_default = address.is_default,
-                created_at = address.created_at,
-                updated_at = address.updated_at
-            )
-        })
-    }
-
-    suspend fun deleteAddress(id: String) {
-        cacheDao.deleteAddressById(id)
-    }
-
-    suspend fun clearAddressesForUser(userId: String) {
-        cacheDao.clearAddressesForUser(userId)
-    }
+    suspend fun clear(owner: String) = dao.clear(owner)
 }
