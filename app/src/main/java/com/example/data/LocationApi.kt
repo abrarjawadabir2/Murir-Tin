@@ -1,10 +1,6 @@
 package com.example.data
 
 import retrofit2.http.*
-import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 data class LocationDto(
     val id: Long,
@@ -82,10 +78,11 @@ interface LocationService {
     ): List<LocationDto>
 
     @GET("api/locations/recent")
-    suspend fun getRecent(): List<LocationDto>
+    suspend fun getRecent(@Header("Authorization") token: String): List<LocationDto>
 
     @POST("api/locations/select")
     suspend fun selectLocation(
+        @Header("Authorization") token: String,
         @Body request: LocationSelectRequest
     ): GeneralMessageResponse
 
@@ -115,16 +112,7 @@ interface LocationService {
 }
 
 object LocationRetrofitClient {
-    private val moshi = Moshi.Builder()
-        .add(KotlinJsonAdapterFactory())
-        .build()
-
-    val service: LocationService
-        get() = Retrofit.Builder()
-            .baseUrl(DynamicApiConfig.baseUrl)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-            .create(LocationService::class.java)
+    val service by lazy { TransitApi.service(LocationService::class.java) }
 }
 
 object AppLocationDb {

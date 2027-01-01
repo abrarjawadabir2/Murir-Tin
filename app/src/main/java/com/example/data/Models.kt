@@ -268,23 +268,12 @@ data class UserIdentityDocument(
     }
 
     companion object {
-        fun encrypt(value: String): String {
-            // Simple robust symmetric XOR cipher + Base64 encoding for simulation
-            val key = 42
-            val bytes = value.toByteArray()
-            val enc = ByteArray(bytes.size) { i -> (bytes[i].toInt() xor key).toByte() }
-            return android.util.Base64.encodeToString(enc, android.util.Base64.NO_WRAP)
-        }
+        fun encrypt(value: String) = com.example.data.local.PrivateStorage.seal(value, "document")
 
-        fun decrypt(encrypted: String): String {
-            return try {
-                val key = 42
-                val bytes = android.util.Base64.decode(encrypted, android.util.Base64.NO_WRAP)
-                val dec = ByteArray(bytes.size) { i -> (bytes[i].toInt() xor key).toByte() }
-                String(dec)
-            } catch (e: Exception) {
-                encrypted
-            }
+        fun decrypt(encrypted: String): String = try {
+            com.example.data.local.PrivateStorage.open(encrypted, "document")
+        } catch (_: Exception) {
+            ""
         }
     }
 }

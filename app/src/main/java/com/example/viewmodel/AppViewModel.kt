@@ -1,6 +1,10 @@
 package com.example.viewmodel
 
 import android.app.Application
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
@@ -81,7 +85,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _isAdBlockEnabled = MutableStateFlow(false) // Admin can turn ads on/off
     val isAdBlockEnabled: StateFlow<Boolean> = _isAdBlockEnabled.asStateFlow()
 
-    val apiBaseUrl = DynamicApiConfig.baseUrlState.asStateFlow()
     val liveBuses = LiveTrackerService.liveBuses
 
     private val _appLanguage = MutableStateFlow("bn")
@@ -161,30 +164,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _weatherAlert = MutableStateFlow(
         WeatherAlert(
-            alertType = "Storm Warning",
-            severity = "moderate",
-            description = "Heavy Rain and Storm winds expected across Dhaka transit zones. Expect 10-15 mins extra delays on Mirpur-Motijheel corridor.",
-            temperatureC = 32.5,
-            dateString = "Live (Capital Area)"
+            alertType = "Unavailable", severity = "info", description = "Weather data unavailable.",
+            temperatureC = 0.0, dateString = "Unavailable"
         )
     )
     val weatherAlert: StateFlow<WeatherAlert> = _weatherAlert.asStateFlow()
 
-    private val _trafficAlerts = MutableStateFlow(
-        listOf(
-            TrafficAlert("t-1", "route-1", 15, "high", "Heavy vehicle buildup near Farmgate flyover construction."),
-            TrafficAlert("t-2", "route-2", 25, "gridlock", "Severe waterlogging near Sayedabad slip-route.")
-        )
-    )
+    private val _trafficAlerts = MutableStateFlow<List<TrafficAlert>>(emptyList())
     val trafficAlerts: StateFlow<List<TrafficAlert>> = _trafficAlerts.asStateFlow()
-
-    private val _emergencyContacts = listOf(
-        EmergencyContact("National Emergency Call Center", "999", "national"),
-        EmergencyContact("Highway Police Helpline", "01711393939", "police"),
-        EmergencyContact("Dhaka Fire Service Command", "029555555", "fire"),
-        EmergencyContact("Operator Support Helpline", "16247", "support")
-    )
-    val emergencyContacts: List<EmergencyContact> = _emergencyContacts
 
     private val _emergencyReports = MutableStateFlow<List<EmergencyReport>>(emptyList())
     val emergencyReports: StateFlow<List<EmergencyReport>> = _emergencyReports.asStateFlow()
@@ -243,7 +230,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return if (idx != -1) (idx + 1).toLong() else 1L
     }
 
-    val userAuthToken = MutableStateFlow<String?>(null)
     private val _userAddresses = MutableStateFlow<List<UserAddress>>(emptyList())
     val userAddresses: StateFlow<List<UserAddress>> = _userAddresses.asStateFlow()
 
@@ -401,8 +387,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val failedAttemptsCount = MutableStateFlow(0)
     val accountLockedUntil = MutableStateFlow<Long?>(null)
     val showSecurityCaptcha = MutableStateFlow(false)
-    val mockPhoneOtp = "123456"
-    val mockEmailOtp = "654321"
 
     // SMS/Email OTP Limits & Cooldown states
     val emailOtpCooldown = MutableStateFlow(0)
@@ -411,142 +395,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val isUserOutsideBangladesh = MutableStateFlow(false) // Toggleable global location mode
     val adminIdentityVerificationRequired = MutableStateFlow(false) // Required only for high-risk / refund requests
 
-    // Simulated DB Databases as requested in Schema
-    val identityDocuments = MutableStateFlow<List<UserIdentityDocument>>(
-        listOf(
-            UserIdentityDocument(
-                id = 1,
-                userId = "passenger-u1",
-                documentType = "nid",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("5532891234"),
-                fullNameEncrypted = UserIdentityDocument.encrypt("Anisur Rahman"),
-                dateOfBirth = "1990-05-15",
-                verificationStatus = "verified"
-            ),
-            UserIdentityDocument(
-                id = 2,
-                userId = "passenger-u2",
-                documentType = "passport",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("EG223945"),
-                fullNameEncrypted = UserIdentityDocument.encrypt("Sarah Ahmed"),
-                dateOfBirth = "1995-10-22",
-                passportExpiryDate = "2030-12-01",
-                verificationStatus = "pending"
-            )
-        )
-    )
-
-    val emailOtpsDb = MutableStateFlow<List<EmailOtpDb>>(emptyList())
-    val smsOtpsDb = MutableStateFlow<List<SmsOtpDb>>(emptyList())
-
-    // Simulated Document and Conductor databases with alerts support
-    val driverDocumentsDb = MutableStateFlow<List<DriverDocument>>(
-        listOf(
-            DriverDocument(
-                id = 1,
-                driverId = "driver-u1",
-                documentType = "driving_licence",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("DL-DHAKA-1928312"),
-                issuingAuthority = "BRTA",
-                issueDate = "2021-08-11",
-                expiryDate = "2029-08-11", // Verfied license
-                frontImageUrl = "https://images.unsplash.com/photo-1557683316-973673baf926",
-                verificationStatus = "verified"
-            ),
-            DriverDocument(
-                id = 2,
-                driverId = "driver-u1",
-                documentType = "medical_fitness",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("MED-FIT-883A"),
-                issuingAuthority = "Dhaka Medical College",
-                issueDate = "2025-05-01",
-                expiryDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis() + 6 * 24 * 3600000L)), // Expiring in 6 days (Triggers 7-day Alert!)
-                frontImageUrl = "https://images.unsplash.com/photo-1557683316-973673baf926",
-                verificationStatus = "verified"
-            ),
-            DriverDocument(
-                id = 3,
-                driverId = "driver-u1",
-                documentType = "police_verification",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("POL-VER-552"),
-                issuingAuthority = "Bangladesh Police HQ",
-                issueDate = "2025-01-01",
-                expiryDate = "2027-01-01",
-                frontImageUrl = "https://images.unsplash.com/photo-1557683316-973673baf926",
-                verificationStatus = "verified"
-            )
-        )
-    )
-
-    val vehicleDocumentsDb = MutableStateFlow<List<VehicleDocument>>(
-        listOf(
-            VehicleDocument(
-                id = 1,
-                vehicleId = "bus-1",
-                documentType = "registration_certificate",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("REG-DM-11-7362"),
-                issuingAuthority = "BRTA",
-                issueDate = "2021-06-15",
-                expiryDate = "2027-06-15",
-                documentImageUrl = "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2",
-                verificationStatus = "verified"
-            ),
-            VehicleDocument(
-                id = 2,
-                vehicleId = "bus-1",
-                documentType = "route_permit",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("RP-MIRPUR-MOTIJHEEL"),
-                issuingAuthority = "BRTA",
-                issueDate = "2021-06-15",
-                expiryDate = "2028-06-15",
-                documentImageUrl = "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2",
-                verificationStatus = "verified"
-            ),
-            VehicleDocument(
-                id = 3,
-                vehicleId = "bus-1",
-                documentType = "fitness_certificate",
-                documentNumberEncrypted = UserIdentityDocument.encrypt("FIT-DM-11-7362"),
-                issuingAuthority = "BRTA Test Centre",
-                issueDate = "2025-05-15",
-                expiryDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis() + 14 * 24 * 3600000L)), // Expiring in 14 days (Triggers 15-day alert!)
-                documentImageUrl = "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2",
-                verificationStatus = "verified"
-            )
-        )
-    )
-
-    val vehicleInsuranceDb = MutableStateFlow<List<VehicleInsurance>>(
-        listOf(
-            VehicleInsurance(
-                id = 1,
-                vehicleId = "bus-1",
-                insuranceCompanyName = "Green Delta Insurance Corp",
-                policyNumberEncrypted = UserIdentityDocument.encrypt("POL-INS-3392A"),
-                insuranceType = "Comprehensive",
-                issueDate = "2025-12-31",
-                expiryDate = "2027-12-31",
-                documentImageUrl = "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40",
-                verificationStatus = "verified"
-            )
-        )
-    )
-
-    val conductorsDb = MutableStateFlow<List<ConductorProfile>>(
-        listOf(
-            ConductorProfile(
-                id = 1,
-                assignedTripId = "trip-1",
-                assignedVehicleId = "bus-1",
-                conductorName = "Salamat Ullah",
-                conductorPhoneNumber = "01755123456",
-                conductorPhotoUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb",
-                conductorNidEncrypted = UserIdentityDocument.encrypt("NID-CON-18293"),
-                emergencyContact = "01855999888",
-                verificationStatus = "verified"
-            )
-        )
-    )
+    val identityDocuments = MutableStateFlow<List<UserIdentityDocument>>(emptyList())
+    val driverDocumentsDb = MutableStateFlow<List<DriverDocument>>(emptyList())
+    val vehicleDocumentsDb = MutableStateFlow<List<VehicleDocument>>(emptyList())
+    val vehicleInsuranceDb = MutableStateFlow<List<VehicleInsurance>>(emptyList())
+    val conductorsDb = MutableStateFlow<List<ConductorProfile>>(emptyList())
 
     val documentAuditLogsDb = MutableStateFlow<List<DocumentAuditLog>>(emptyList())
     val activeConductorProfile = MutableStateFlow<ConductorProfile?>(null)
@@ -564,7 +417,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var tempRegEmail = ""
     var tempRegUsername = ""
     var tempRegPass = ""
-    var tempRegNid = ""
 
     // Forgot Password Holder
     val passwordResetTarget = MutableStateFlow("")
@@ -599,142 +451,266 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return currentLogUser.id == profileUserId
     }
 
-    // Email send OTP logic
-    fun triggerSendEmailOtp(email: String): Boolean {
-        val blockedDomains = listOf("trashmail.com", "tempmail.com", "mailinator.com", "yopmail.com", "dispostable.com")
-        val domain = email.substringAfter("@", "").lowercase().trim()
-        if (blockedDomains.contains(domain)) {
-            logAudit(null, "BLOCK_DISPOSABLE_DOMAIN_REQUEST", "email_otps", "failure")
-            return false
-        }
-        
-        emailOtpSentState.value = true
-        startEmailOtpCooldown()
-        
-        val expires = System.currentTimeMillis() + 300000 // 5 Mins Expiry
-        val hashedOtp = "hashed_" + mockEmailOtp.hashCode()
-        val emailRecord = EmailOtpDb(
-            id = (emailOtpsDb.value.size + 1).toLong(),
-            userId = _currentUser.value?.id,
-            email = email,
-            otpHash = hashedOtp,
-            purpose = "email_verification",
-            expiresAt = expires
-        )
-        emailOtpsDb.value = emailOtpsDb.value + emailRecord
-        
-        logAudit(_currentUser.value?.id, "SEND_EMAIL_OTP", "email_otps", "success")
-        return true
-    }
+    private val vault = SessionVault(application)
+    private val auth get() = AuthRetrofitClient.service
+    private val events = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val messages = events.receiveAsFlow()
+    val busy = MutableStateFlow(false)
+    private val token = MutableStateFlow<String?>(null)
+    val signedIn = token.map { it != null }
+    private var generation = 0
+    private var renewal: Job? = null
+    private var pending: Job? = null
+    private var reading: Job? = null
+    private var emailProof = ""
+    private var resetProof = ""
+    private var holdKey: Pair<SeatRequest, String>? = null
+    val holdExpires = MutableStateFlow(0L)
 
-    fun verifyEmailOtp(email: String, code: String): Boolean {
-        val hashedOtp = "hashed_" + code.hashCode()
-        val record = emailOtpsDb.value.lastOrNull { it.email == email && it.otpHash == hashedOtp }
-        if (record != null && record.expiresAt > System.currentTimeMillis()) {
-            emailVerified.value = true
-            val updatedUser = _currentUser.value?.copy(emailVerified = true)
-            if (updatedUser != null) {
-                _currentUser.value = updatedUser
+    private fun message(text: String) { events.trySend(text) }
+
+    private fun request(block: suspend () -> Unit) {
+        if (busy.value) return
+        if (!TransitApi.configured) {
+            message("Online service is not configured. You can still browse routes as a guest.")
+            return
+        }
+        val started = generation
+        busy.value = true
+        pending = viewModelScope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: retrofit2.HttpException) {
+                if (started != generation) return@launch
+                if (e.code() == 401 && token.value != null) clearSession()
+                message(when (e.code()) {
+                    400 -> "Check your details and try again."
+                    401 -> "Sign in or check your verification code."
+                    403 -> "This action is unavailable for this account."
+                    404 -> "This record is no longer available."
+                    409 -> "This request conflicts with an existing record."
+                    429 -> "Too many requests. Please wait before retrying."
+                    else -> "Service unavailable. Please try again later."
+                })
+            } catch (_: Exception) {
+                if (started == generation) message("Could not confirm your request. Check the connection and try again.")
+            } finally {
+                if (started == generation) busy.value = false
             }
-            logAudit(_currentUser.value?.id, "VERIFY_EMAIL_OTP", "email_otps", "success")
-            return true
         }
-        
-        // Lock checking count
-        failedAttemptsCount.value += 1
-        if (failedAttemptsCount.value >= 5) {
-            accountLockedUntil.value = System.currentTimeMillis() + 600000 // 10 mins Lockout
-            logAudit(_currentUser.value?.id, "ACCOUNT_LOCK_MAX_ATTEMPTS", "users", "success")
-        }
-        return false
     }
 
-    // Phone registration SMS trigger
-    fun triggerSendSmsOtp(phone: String): Boolean {
-        if (!phone.startsWith("+8801")) {
-            return false
-        }
-        phoneOtpSentState.value = true
-        startPhoneOtpCooldown()
-        
-        val expires = System.currentTimeMillis() + 300000 // 5 Mins Expiry
-        val hashedOtp = "hashed_" + mockPhoneOtp.hashCode()
-        val smsRecord = SmsOtpDb(
-            id = (smsOtpsDb.value.size + 1).toLong(),
-            userId = _currentUser.value?.id,
-            phoneNumber = phone,
-            otpHash = hashedOtp,
-            purpose = "phone_verification",
-            expiresAt = expires
-        )
-        smsOtpsDb.value = smsOtpsDb.value + smsRecord
-        
-        logAudit(_currentUser.value?.id, "SEND_SMS_OTP", "sms_otps", "success")
-        return true
-    }
-
-    fun verifySmsOtp(phone: String, code: String): Boolean {
-        val hashedOtp = "hashed_" + code.hashCode()
-        val record = smsOtpsDb.value.lastOrNull { it.phoneNumber == phone && it.otpHash == hashedOtp }
-        if (record != null && record.expiresAt > System.currentTimeMillis()) {
-            phoneVerified.value = true
-            val updatedUser = _currentUser.value?.copy(phoneVerified = true)
-            if (updatedUser != null) {
-                _currentUser.value = updatedUser
-                logAudit(updatedUser.id, "VERIFY_SMS_OTP", "sms_otps", "success")
-            }
-            return true
-        }
-        
-        failedAttemptsCount.value += 1
-        if (failedAttemptsCount.value >= 5) {
-            accountLockedUntil.value = System.currentTimeMillis() + 600000
-        }
-        return false
-    }
-
-    // Forgot Password Action
-    fun triggerForgotPassword(emailOrPhone: String): Boolean {
-        // Robust check: Does not reveal accounts, returns true always with generic toast
-        val isEmail = emailOrPhone.contains("@")
-        passwordResetTarget.value = emailOrPhone
-        
-        if (isEmail) {
-            triggerSendEmailOtp(emailOrPhone)
-        } else {
-            triggerSendSmsOtp(emailOrPhone)
-        }
-        logAudit(null, "FORGOT_PASSWORD_REQUEST", "users", "success")
-        return true
-    }
-
-    fun verifyForgotPasswordCode(emailOrPhone: String, code: String): Boolean {
-        // Simulated hashed check
-        val isEmail = emailOrPhone.contains("@")
-        val isSuccess = if (isEmail) {
-            code == mockEmailOtp
-        } else {
-            code == mockPhoneOtp
-        }
-        if (isSuccess) {
-            passwordResetCodeConfirmed.value = true
-            logAudit(null, "FORGOT_PASSWORD_VERIFY_SUCCESS", "users", "success")
-        }
-        return isSuccess
-    }
-
-    fun performResetPassword(newPass: String): Boolean {
-        val target = passwordResetTarget.value
-        if (target.isEmpty() || !passwordResetCodeConfirmed.value) return false
-        
-        // Password Reset triggers notification and logouts other devices & invalidates sessions
-        logoutAllSessions()
+    private fun clearRegistration() {
+        tempRegPass = ""
+        tempRegEmail = ""
+        tempRegUsername = ""
+        tempRegPhone = ""
+        tempRegName = ""
+        emailProof = ""
+        resetProof = ""
         passwordResetCodeConfirmed.value = false
         passwordResetTarget.value = ""
-        logAudit(null, "PASSWORD_RESET_COMPLETED", "users", "success")
-        return true
     }
 
+    private suspend fun accept(result: LoginResponse, expected: UserRole? = null) {
+        val user = result.user.asUser()
+        require(result.userId == user.id && result.accessToken.isNotBlank() && result.refreshToken.isNotBlank())
+        if (expected != null && user.role != expected) {
+            auth.logout("Bearer " + result.accessToken)
+            message("Sign in with the correct account for this role.")
+            return
+        }
+        val started = generation
+        val active = "Bearer " + result.accessToken
+        val restoring = token.value == null
+        try {
+            withContext(Dispatchers.IO) { vault.save(result.refreshToken) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            vault.clear()
+            message("Device storage unavailable. Sign in again after closing the app.")
+        }
+        if (started != generation) return
+        clearRegistration()
+        token.value = active
+        _currentUser.value = user
+        _selectedRole.value = user.role
+        if (restoring) {
+            _currentScreen.value = when (user.role) {
+                UserRole.PASSENGER -> AppScreen.PassengerHome
+                UserRole.DRIVER -> AppScreen.DriverDashboardView
+                UserRole.ADMIN -> AppScreen.AdminDashboardView
+            }
+        }
+        if (user.role == UserRole.PASSENGER) fetchUserAddresses()
+        renewal = viewModelScope.launch {
+            delay(13 * 60 * 1000L)
+            if (token.value != active) return@launch
+            try {
+                val next = auth.refresh(RefreshRequest(result.refreshToken))
+                if (token.value == active) accept(next, user.role)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (token.value == active) {
+                    clearSession()
+                    message("Session expired. Sign in again.")
+                }
+            }
+        }
+    }
+
+    private fun clearSession() {
+        generation++
+        pending?.cancel()
+        renewal?.cancel()
+        reading?.cancel()
+        simulationJob?.cancel()
+        busy.value = false
+        val id = _currentUser.value?.id
+        token.value = null
+        vault.clear()
+        clearRegistration()
+        _currentUser.value = null
+        _selectedRole.value = null
+        _userAddresses.value = emptyList()
+        _bookingsHistory.value = emptyList()
+        _ticketsHistory.value = emptyList()
+        _paymentsHistory.value = emptyList()
+        _notifications.value = emptyList()
+        _trafficAlerts.value = emptyList()
+        _emergencyReports.value = emptyList()
+        _auditLogs.value = emptyList()
+        commentsFeedbackList.value = emptyList()
+        _isTripActive.value = false
+        currentScannedBusId.value = null
+        adminBroadcastTitle.value = ""
+        adminBroadcastMessage.value = ""
+        identityDocuments.value = emptyList()
+        driverDocumentsDb.value = emptyList()
+        vehicleDocumentsDb.value = emptyList()
+        vehicleInsuranceDb.value = emptyList()
+        conductorsDb.value = emptyList()
+        activeConductorProfile.value = null
+        documentAuditLogsDb.value = emptyList()
+        addressSuccessState.value = null
+        addressErrorState.value = null
+        holdKey = null
+        holdExpires.value = 0
+        recentLocations.value = emptyList()
+        selectedPickupLocation.value = null
+        selectedDestinationLocation.value = null
+        _currentScreen.value = AppScreen.RoleSelection
+        if (id != null) viewModelScope.launch {
+            try { cacheRepository.clear(id) }
+            catch (_: Exception) { message("Could not clear the encrypted address cache.") }
+        }
+    }
+
+    fun logout() {
+        val old = token.value
+        clearSession()
+        if (old != null) viewModelScope.launch {
+            try { auth.logout(old) }
+            catch (_: Exception) { message("Signed out locally. Remote revocation could not be confirmed.") }
+        }
+    }
+
+    fun logoutAllSessions() {
+        val active = token.value ?: return logout()
+        request {
+            auth.logoutAll(active)
+            clearSession()
+            message("Signed out on all devices.")
+        }
+    }
+
+    fun setGuestPassenger() {
+        if (token.value != null || busy.value) return
+        clearSession()
+        _currentUser.value = User(id = "guest", phoneNumber = "", fullName = "Guest", role = UserRole.PASSENGER)
+        _selectedRole.value = UserRole.PASSENGER
+        _currentScreen.value = AppScreen.PassengerHome
+    }
+
+    fun loginPassenger(identifier: String, pass: String) = request {
+        accept(auth.login(LoginRequest(identifier, pass)))
+    }
+
+    fun loginDriver(phone: String, password: String) = request {
+        accept(auth.login(LoginRequest(phone, password)), UserRole.DRIVER)
+    }
+
+    fun sendLoginCode(destination: String, sent: () -> Unit) = request {
+        auth.sendLoginOtp(SendLoginOtpRequest(destination))
+        sent()
+    }
+
+    fun loginWithCode(destination: String, code: String) = request {
+        accept(auth.verifyLoginOtp(VerifyLoginOtpRequest(destination, code)))
+    }
+
+    fun beginRegistration(name: String, email: String, phone: String, username: String, pass: String) = request {
+        clearRegistration()
+        auth.sendEmailOtp(SendOtpRequest(email = email, purpose = "email"))
+        tempRegName = name
+        tempRegEmail = email
+        tempRegPhone = phone
+        tempRegUsername = username
+        tempRegPass = pass
+        startEmailOtpCooldown()
+        _currentScreen.value = AppScreen.EmailOtp
+    }
+
+    fun triggerSendEmailOtp(email: String) = request {
+        auth.sendEmailOtp(SendOtpRequest(email = email, purpose = "email"))
+        startEmailOtpCooldown()
+    }
+
+    fun verifyEmailOtp(email: String, code: String) = request {
+        if (emailProof.isEmpty()) {
+            emailProof = requireNotNull(auth.verifyEmailOtp(VerifyOtpRequest(email = email, code = code, purpose = "email")).proof)
+        }
+        auth.sendSmsOtp(SendOtpRequest(phone_number = tempRegPhone, purpose = "phone"))
+        startPhoneOtpCooldown()
+        _currentScreen.value = AppScreen.PhoneOtp
+    }
+
+    fun triggerSendSmsOtp(phone: String) = request {
+        auth.sendSmsOtp(SendOtpRequest(phone_number = phone, purpose = "phone"))
+        startPhoneOtpCooldown()
+    }
+
+    fun verifySmsOtp(phone: String, code: String) = request {
+        val proof = requireNotNull(auth.verifySmsOtp(VerifyOtpRequest(phone_number = phone, code = code, purpose = "phone")).proof)
+        val login = LoginRequest(tempRegUsername, tempRegPass)
+        auth.register(RegisterRequest(phone, tempRegPass, tempRegName, tempRegEmail, tempRegUsername, emailProof, proof))
+        clearRegistration()
+        _currentScreen.value = AppScreen.PassengerLogin
+        accept(auth.login(login), UserRole.PASSENGER)
+    }
+
+    fun triggerForgotPassword(target: String) = request {
+        clearRegistration()
+        auth.forgotPassword(ForgotPasswordRequest(email = target))
+        passwordResetTarget.value = target
+        _currentScreen.value = AppScreen.ResetPassword
+    }
+
+    fun verifyForgotPasswordCode(target: String, code: String) = request {
+        resetProof = requireNotNull(auth.verifyResetOtp(VerifyOtpRequest(email = target, code = code, purpose = "reset")).proof)
+        passwordResetCodeConfirmed.value = true
+    }
+
+    fun performResetPassword(newPass: String) = request {
+        auth.resetPassword(ResetPasswordRequest(email = passwordResetTarget.value, proof = resetProof, new_password = newPass))
+        clearRegistration()
+        message("Password changed. Sign in again.")
+        _currentScreen.value = AppScreen.PassengerLogin
+    }
     // Save Secure Identity Document
     fun registerIdentityDocument(
         docType: String,
@@ -1088,25 +1064,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return format.format(Date(timeMs))
     }
 
-    // Session logging history
-    val userSessions = MutableStateFlow(
-        listOf(
-            "Dhaka Head Office Depot - Pixel 8 Pro (Active Session)",
-            "Chittagong Port Terminal Hub - Chrome OS Desktop",
-            "Sylhet Gate Stand - Samsung Galaxy Tab S9"
-        )
-    )
-
-    fun logoutAllSessions() {
-        userSessions.value = listOf("Dhaka Head Office Depot - Pixel 8 Pro (Active Session)")
-        logAudit(_currentUser.value?.id, "LOGOUT_ALL_DEVICES", "user_sessions", "success")
-    }
-
-    fun deleteSession(session: String) {
-        userSessions.value = userSessions.value.filter { it != session }
-        logAudit(_currentUser.value?.id, "TERMINATE_SESSION", "user_sessions", "success")
-    }
-
     // --- On-Bus Ticket Scans states ---
     val currentScannedBusId = MutableStateFlow<String?>(null)
 
@@ -1136,12 +1093,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Feedback list state ---
-    val commentsFeedbackList = MutableStateFlow(
-        listOf(
-            FeedbackModel("f-1", 5, "Very safe driving and clean seats on Green Line Paribahan!", "Driver behavior", null, System.currentTimeMillis() - 7200000, true, "Thank you for riding with us. We always ensure safe transit."),
-            FeedbackModel("f-2", 4, "Bus was slightly delayed due to waterlogging at Farmgate.", "Delay problem", null, System.currentTimeMillis() - 86400000, false, null)
-        )
-    )
+    val commentsFeedbackList = MutableStateFlow<List<FeedbackModel>>(emptyList())
 
     fun submitFeedback(stars: Int, text: String, category: String, attach: String?) {
         val nextId = "f-" + UUID.randomUUID().toString().substring(0, 4)
@@ -1186,102 +1138,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var simulationJob: Job? = null
 
     init {
-        LiveTrackerService.startRealtimeSubscription(DynamicApiConfig.baseUrl)
-        // Trigger initialization redirect to Location preference if not configured, or auto restore offline session if cached
         viewModelScope.launch {
-            delay(1500)
             try {
-                // Check Room database for a cached offline session
-                val cached: User? = cacheRepository.getCachedUserOnce()
-                if (cached != null) {
-                    _currentUser.value = cached
-                    _selectedRole.value = cached.role
-                    userAuthToken.value = "Bearer mock_failover_token_${cached.fullName}"
-                    
-                    // Load cached addresses immediately
-                    fetchUserAddresses()
-                    
-                    // Directly restore screen based on cached profile role
-                    when (cached.role) {
-                        UserRole.PASSENGER -> _currentScreen.value = AppScreen.PassengerHome
-                        UserRole.DRIVER -> _currentScreen.value = AppScreen.DriverDashboardView
-                        UserRole.ADMIN -> _currentScreen.value = AppScreen.AdminDashboardView
-                    }
-                } else {
-                    if (!isLocationPreferenceSet.value) {
-                        _currentScreen.value = AppScreen.LocationSetup
-                    } else {
-                        _currentScreen.value = AppScreen.Onboarding
-                    }
+                if (TransitApi.configured) {
+                    val saved = withContext(Dispatchers.IO) { vault.read() }
+                    if (saved != null) accept(auth.refresh(RefreshRequest(saved)))
                 }
-            } catch (e: Throwable) {
-                android.util.Log.e("AppViewModel", "Gracefully caught database restore failure on main thread: ${e.message}", e)
-                if (!isLocationPreferenceSet.value) {
-                    _currentScreen.value = AppScreen.LocationSetup
-                } else {
-                    _currentScreen.value = AppScreen.Onboarding
-                }
+            } catch (e: retrofit2.HttpException) {
+                if (e.code() == 401 || e.code() == 403) vault.clear()
+            } catch (_: Exception) {
+                message("Could not restore your session. Sign in or browse as a guest.")
+            } finally {
+                if (_currentScreen.value == AppScreen.Splash) _currentScreen.value = AppScreen.LocationSetup
             }
         }
-        setupDefaultNotifications()
-        refreshWeather()
+        if (TransitApi.configured) refreshWeather()
     }
 
     fun refreshWeather() {
         viewModelScope.launch {
             try {
-                // Call our protected backend proxy, which handles the OpenWeather API requests securely
-                val response = WeatherRetrofitClient.service.getWeatherByCoordinates(
-                    lat = 23.8103,
-                    lon = 90.4125
-                )
-
-                val tempVal = response.main?.temp ?: 30.2
-                val mainWeather = response.weather?.firstOrNull()?.main ?: "Clear"
-                val weatherDesc = response.weather?.firstOrNull()?.description ?: "clear sky"
-                val cityName = response.name ?: "Dhaka"
-                val humidity = response.main?.humidity ?: 62
-
+                val response = WeatherRetrofitClient.service.getWeatherByCoordinates(23.8103, 90.4125)
+                val weather = response.weather?.firstOrNull() ?: return@launch
                 _weatherAlert.value = WeatherAlert(
-                    alertType = mainWeather,
-                    severity = if (mainWeather.lowercase().contains("storm") || mainWeather.lowercase().contains("rain")) "moderate" else "info",
-                    description = "Secure Proxy: OpenWeather reports $weatherDesc. Humid: $humidity%. Live weather tracked.",
-                    temperatureC = tempVal,
-                    dateString = "Live ($cityName)"
+                    alertType = weather.main ?: "Weather", severity = "info",
+                    description = weather.description.orEmpty(), temperatureC = response.main?.temp ?: return@launch,
+                    dateString = response.name ?: "Dhaka"
                 )
-                android.util.Log.d("AppViewModel", "Successfully updated weather via secure backend API proxy!")
-            } catch (e: Exception) {
-                android.util.Log.e("AppViewModel", "Backend proxy error. Active local high-fidelity fallback: ${e.message}", e)
-                _weatherAlert.value = _weatherAlert.value.copy(
-                    dateString = "Dhaka Live (Simulated)",
-                    temperatureC = 29.5 + Math.random() * 4.0,
-                    description = "Light rain. Wind speeds at 15 km/h. High traffic delays expected on Mirpur corridors: " + (e.localizedMessage ?: "Local Sim")
-                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _weatherAlert.value = _weatherAlert.value.copy(dateString = "Unavailable")
             }
         }
     }
 
-    private fun setupDefaultNotifications() {
-        _notifications.value = listOf(
-            PushNotification(
-                id = "n-inf",
-                userId = "test-passenger",
-                title = "Transit Integration",
-                message = "Welcome to Bangladesh's premium bus ticket booking and live tracking platform.",
-                type = "general"
-            ),
-            PushNotification(
-                id = "n-mon",
-                userId = "test-passenger",
-                title = "Weather Delay Alert",
-                message = "Rain storm expected in Dhaka routes. Keep eye on weather widget.",
-                type = "delay"
-            )
-        )
-    }
-
-    // --- Navigation Controls ---
     fun navigateTo(screen: AppScreen) {
+        val role = _currentUser.value?.role
+        when (screen) {
+            AppScreen.AdminDashboardView, AppScreen.AdminDocumentApprovalView -> if (role != UserRole.ADMIN) return
+            AppScreen.DriverDashboardView, AppScreen.DriverActiveTripView, AppScreen.DriverScannerView,
+            AppScreen.DriverOccupancyView, AppScreen.DriverDocumentsView, AppScreen.VehicleDocumentsView,
+            AppScreen.ConductorInfoView, AppScreen.PoliceDocumentView -> if (role != UserRole.DRIVER) return
+            else -> Unit
+        }
+        if (screen in listOf(AppScreen.PassengerRegister, AppScreen.PassengerLogin, AppScreen.RoleSelection)) {
+            if (busy.value) return
+            clearRegistration()
+        }
         _currentScreen.value = screen
     }
 
@@ -1293,399 +1197,86 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _isAdBlockEnabled.value = enabled
     }
 
-    fun updateApiBaseUrl(newUrl: String) {
-        DynamicApiConfig.baseUrl = newUrl
-        LiveTrackerService.startRealtimeSubscription(newUrl)
-    }
-
-    fun resetApiBaseUrl() {
-        val defaultUrl = "https://ais-dev-33vat5pem7vjvn2gmvbom7-785900183572.asia-east1.run.app/"
-        DynamicApiConfig.baseUrl = defaultUrl
-        LiveTrackerService.startRealtimeSubscription(defaultUrl)
-    }
-
-    fun updateAuthToken(newToken: String?) {
-        userAuthToken.value = newToken
-    }
-
-    // --- Authentication Actions ---
-    fun setGuestPassenger() {
-        val user = User(
-            id = "passenger-u1",
-            fullName = "Anisur Rahman",
-            phoneNumber = "01712345678",
-            email = "anisur@yahoo.com",
-            role = UserRole.PASSENGER
-        )
-        _currentUser.value = user
-        _selectedRole.value = UserRole.PASSENGER
-        logAudit(user.id, "LOGIN_GUEST", "users", "success")
-        viewModelScope.launch {
-            cacheRepository.saveUser(user)
-        }
-        _currentScreen.value = AppScreen.PassengerHome
-    }
-
-    fun setGuestDriver() {
-        val user = User(
-            id = "driver-u1",
-            fullName = "Driver Abdul Kuddus",
-            phoneNumber = "01987654321",
-            email = "kuddusexpress@gmail.com",
-            role = UserRole.DRIVER
-        )
-        _currentUser.value = user
-        _selectedRole.value = UserRole.DRIVER
-        logAudit(user.id, "LOGIN_DRIVER", "users", "success")
-        viewModelScope.launch {
-            cacheRepository.saveUser(user)
-        }
-        _currentScreen.value = AppScreen.DriverDashboardView
-    }
-
-    fun setAdminUser() {
-        val user = User(
-            id = "admin-u1",
-            fullName = "Super Admin Kamal",
-            phoneNumber = "01888999111",
-            email = "kamal.admin@aistudio.com",
-            role = UserRole.ADMIN
-        )
-        _currentUser.value = user
-        _selectedRole.value = UserRole.ADMIN
-        logAudit(user.id, "LOGIN_ADMIN", "users", "success")
-        viewModelScope.launch {
-            cacheRepository.saveUser(user)
-        }
-        _currentScreen.value = AppScreen.AdminDashboardView
-    }
-
-    fun loginPassenger(identifier: String, pass: String): Boolean {
-        if (identifier.isEmpty() || pass.isEmpty()) return false
-        val tempId = "passenger-u" + Math.floor(Math.random() * 1000).toInt()
-        val user = User(
-            id = tempId,
-            fullName = "Aesthetic Passenger",
-            phoneNumber = if (identifier.startsWith("+880")) identifier else "+8801700000000",
-            email = if (identifier.contains("@")) identifier else "passenger@example.com",
-            username = if (!identifier.contains("@") && !identifier.startsWith("+880")) identifier else "passenger_user",
-            role = UserRole.PASSENGER
-        )
-        _currentUser.value = user
-        _selectedRole.value = UserRole.PASSENGER
-        logAudit(user.id, "LOGIN_PASSENGER", "users", "success")
-        _currentScreen.value = AppScreen.PassengerHome
-
-        // Background authentic Retrofit JWT Fetch & Synchronization
-        viewModelScope.launch {
-            try {
-                android.util.Log.d("AppViewModel", "Authenticating against Express backend for $identifier...")
-                val loginResponse = try {
-                    AuthRetrofitClient.service.login(LoginRequest(identifier, pass))
-                } catch (e: Exception) {
-                    // Fail-safe silent registration if user does not exist yet
-                    android.util.Log.d("AppViewModel", "Login failed or user not registered. Registering silently...")
-                    try {
-                        AuthRetrofitClient.service.register(
-                            RegisterRequest(
-                                phone_number = if (identifier.startsWith("+880")) identifier else "+8801711223344",
-                                password = pass,
-                                full_name = "Aesthetic Passenger",
-                                email = if (identifier.contains("@")) identifier else "user_${System.currentTimeMillis()}@example.com",
-                                username = if (!identifier.contains("@") && !identifier.startsWith("+880")) identifier else "user_${System.currentTimeMillis() % 10000}",
-                                role = "passenger"
-                            )
-                        )
-                    } catch (regEx: Exception) {
-                        android.util.Log.e("AppViewModel", "Silent registration failed: ${regEx.message}")
-                    }
-                    AuthRetrofitClient.service.login(LoginRequest(identifier, pass))
-                }
-
-                val token = loginResponse.accessToken
-                val userId = loginResponse.userId
-                android.util.Log.d("AppViewModel", "Successfully fetched secure JWT: $token for userId: $userId")
-                
-                if (token != null) {
-                    userAuthToken.value = "Bearer $token"
-                    if (userId != null) {
-                        val finalUser = _currentUser.value?.copy(id = userId)
-                        if (finalUser != null) {
-                            _currentUser.value = finalUser
-                            cacheRepository.saveUser(finalUser)
-                        }
-                    } else {
-                        _currentUser.value?.let { cacheRepository.saveUser(it) }
-                    }
-                    fetchUserAddresses()
-                }
-            } catch (e: Exception) {
-                // Fail-safe guest fallback: Assign mock JWT to handle offline simulations cleanly
-                android.util.Log.e("AppViewModel", "Auth API Connection failed: ${e.message}. Using offline mock token.")
-                userAuthToken.value = "Bearer mock_failover_token_${identifier}"
-                _currentUser.value?.let { cacheRepository.saveUser(it) }
-                fetchUserAddresses()
-            }
-        }
-        return true
-    }
-
-    fun registerPassenger(fullName: String, email: String, username: String, phone: String, pass: String): Boolean {
-        if (fullName.isEmpty() || email.isEmpty() || username.isEmpty() || phone.isEmpty() || pass.isEmpty()) return false
-        viewModelScope.launch {
-            try {
-                android.util.Log.d("AppViewModel", "Submitting registration parameters to Express backend...")
-                val response = AuthRetrofitClient.service.register(
-                    RegisterRequest(
-                        phone_number = phone,
-                        password = pass,
-                        full_name = fullName,
-                        email = email,
-                        username = username,
-                        role = "passenger"
-                    )
-                )
-                android.util.Log.d("AppViewModel", "Successfully registered: ${response.userId}")
-            } catch (e: Exception) {
-                android.util.Log.e("AppViewModel", "Registration API failed: ${e.message}. Moving into offline fallback.")
-            }
-        }
-        return true
-    }
-
-    fun loginDriver(phone: String, license: String): Boolean {
-        if (phone.length < 11 || license.isEmpty()) return false
-        val user = User(
-            id = "driver-u" + Math.floor(Math.random() * 1000).toInt(),
-            fullName = "Driver " + phone.substring(7),
-            phoneNumber = phone,
-            role = UserRole.DRIVER
-        )
-        _currentUser.value = user
-        _selectedRole.value = UserRole.DRIVER
-        logAudit(user.id, "LOGIN_DRIVER_CRED", "users", "success")
-        viewModelScope.launch {
-            cacheRepository.saveUser(user)
-        }
-        _currentScreen.value = AppScreen.DriverDashboardView
-        return true
-    }
-
-    fun logout() {
-        val uid = _currentUser.value?.id
-        logAudit(uid, "LOGOUT", "users", "success")
-        _currentUser.value = null
-        _selectedRole.value = null
-        userAuthToken.value = null
-        _userAddresses.value = emptyList()
-        
-        viewModelScope.launch {
-            cacheRepository.clearUser()
-            if (uid != null) {
-                cacheRepository.clearAddressesForUser(uid)
-            }
-        }
-        
-        _currentScreen.value = AppScreen.RoleSelection
-    }
-
-    // --- SECURE USER ADDRESS NETWORK SYNCHRONIZATION METHODS WITH OFFLINE ROOM CACHING ---
     fun fetchUserAddresses() {
-        val token = userAuthToken.value ?: return
-        val user = _currentUser.value
-        viewModelScope.launch {
+        val active = token.value ?: return
+        val owner = _currentUser.value?.id ?: return
+        reading?.cancel()
+        reading = viewModelScope.launch {
             try {
-                val list = AddressRetrofitClient.service.getAddresses(token)
-                _userAddresses.value = list
-                android.util.Log.d("AppViewModel", "Fetched secure addresses from network: ${list.size}")
-                
-                // Cache user addresses locally for offline usage
-                if (user != null) {
-                    cacheRepository.saveAddresses(list)
+                val rows = AddressRetrofitClient.service.getAddresses(active)
+                require(rows.all { it.user_id == owner })
+                if (active != token.value) return@launch
+                _userAddresses.value = rows
+                addressErrorState.value = null
+                cacheRepository.replace(owner, rows)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: retrofit2.HttpException) {
+                if (active != token.value) return@launch
+                if (e.code() == 401 || e.code() == 403) clearSession()
+                message("Could not refresh saved addresses.")
+            } catch (_: java.io.IOException) {
+                val local = try { cacheRepository.recent(owner) } catch (_: Exception) { emptyList() }
+                if (active == token.value) {
+                    _userAddresses.value = local
+                    message(if (local.isEmpty()) "Addresses unavailable offline." else "Offline. Showing cached addresses.")
                 }
-            } catch (e: Exception) {
-                android.util.Log.e("AppViewModel", "Failed to fetch addresses from network, falling back to offline cache: ${e.message}")
-                if (user != null) {
-                    val localList = cacheRepository.getCachedAddressesOnce(user.id)
-                    _userAddresses.value = localList
-                    android.util.Log.d("AppViewModel", "Loaded secure addresses from offline local cache: ${localList.size}")
-                }
+            } catch (_: Exception) {
+                message("Address cache unavailable.")
             }
         }
     }
 
     fun saveUserAddress(addr: UserAddress, onSuccess: () -> Unit) {
-        val token = userAuthToken.value
-        if (token == null) {
-            addressErrorState.value = "Unauthorized: Please log in before saving an address."
-            return
-        }
-        viewModelScope.launch {
-            try {
-                addressErrorState.value = null
-                addressSuccessState.value = null
-                
-                // Call actual Retrofit API Endpoint
-                val response = AddressRetrofitClient.service.createAddress(token, addr)
-                
-                if (response.address != null) {
-                    addressSuccessState.value = "Address saved successfully."
-                    
-                    // Cache to local Room database
-                    cacheRepository.saveAddress(response.address)
-                    
-                    fetchUserAddresses() // Refresh address list
-                    onSuccess()
-                } else {
-                    addressErrorState.value = response.message ?: "Failed to save address."
-                }
-            } catch (e: retrofit2.HttpException) {
-                val errorBody = e.response()?.errorBody()?.string()
-                android.util.Log.e("AppViewModel", "Server returned HTTP exception: $errorBody")
-                val errorMsg = errorBody?.substringAfter("\"error\":\"")?.substringBefore("\"") 
-                    ?: errorBody?.substringAfter("\"message\":\"")?.substringBefore("\"")
-                    ?: "Server validation failed (HTTP ${e.code()})"
-                addressErrorState.value = errorMsg
-            } catch (e: Exception) {
-                android.util.Log.e("AppViewModel", "Address save network connection failed, falling back to offline database cache", e)
-                
-                // Offline fallback: create offline address identifier and save locally
-                val offlineId = addr.id.ifEmpty { "offline-addr-" + UUID.randomUUID().toString() }
-                val offlineAddr = addr.copy(
-                    id = offlineId,
-                    user_id = _currentUser.value?.id ?: "passenger-u"
-                )
-                cacheRepository.saveAddress(offlineAddr)
-                addressSuccessState.value = "Offline Mode: Address saved in offline cache successfully."
-                fetchUserAddresses()
-                onSuccess()
-            }
+        val active = token.value ?: return
+        request {
+            val saved = AddressRetrofitClient.service.createAddress(active, addr).address
+            if (active != token.value) return@request
+            require(saved != null && saved.user_id == _currentUser.value?.id)
+            addressSuccessState.value = "Address saved."
+            fetchUserAddresses()
+            onSuccess()
         }
     }
 
     fun deleteUserAddress(addressId: String) {
-        val token = userAuthToken.value ?: return
-        viewModelScope.launch {
-            try {
-                AddressRetrofitClient.service.deleteAddress(token, addressId)
-                cacheRepository.deleteAddress(addressId)
-                fetchUserAddresses()
-            } catch (e: Exception) {
-                android.util.Log.e("AppViewModel", "Delete address failed: ${e.message}")
-                
-                // Offline fallback: delete from offline cache directly
-                cacheRepository.deleteAddress(addressId)
-                fetchUserAddresses()
-            }
+        val active = token.value ?: return
+        request {
+            AddressRetrofitClient.service.deleteAddress(active, addressId)
+            if (active != token.value) return@request
+            _userAddresses.value = _userAddresses.value.filterNot { it.id == addressId }
+            cacheRepository.clear(requireNotNull(_currentUser.value).id)
+            fetchUserAddresses()
         }
     }
 
     fun markAddressAsDefault(addressId: String) {
-        val token = userAuthToken.value ?: return
-        viewModelScope.launch {
-            try {
-                AddressRetrofitClient.service.setDefaultAddress(token, addressId)
-                
-                val currentList = _userAddresses.value
-                val updatedList = currentList.map {
-                    it.copy(is_default = it.id == addressId)
-                }
-                cacheRepository.saveAddresses(updatedList)
-                fetchUserAddresses()
-            } catch (e: Exception) {
-                android.util.Log.e("AppViewModel", "Set default address failed: ${e.message}")
-                
-                // Offline fallback: update offline cache directly
-                val currentList = _userAddresses.value
-                val updatedList = currentList.map {
-                    it.copy(is_default = it.id == addressId)
-                }
-                cacheRepository.saveAddresses(updatedList)
-                _userAddresses.value = updatedList
-            }
+        val active = token.value ?: return
+        request {
+            AddressRetrofitClient.service.setDefaultAddress(active, addressId)
+            if (active == token.value) fetchUserAddresses()
         }
     }
 
-    // --- Booking actions ---
     fun confirmSeatsAndBooking() {
+        val active = token.value ?: return message("Sign in to hold seats.")
         val user = _currentUser.value ?: return
-        val route = routes.find { it.id == selectedRouteId.value } ?: routes[0]
-        val bookingId = "bk-" + UUID.randomUUID().toString().substring(0, 8)
-        val amount = route.baseFare * bookingSeatCount.value
-
-        val booking = Booking(
-            id = bookingId,
-            passengerId = user.id,
-            tripId = selectedTripId.value,
-            boardStopId = selectedBoardId.value,
-            exitStopId = selectedExitId.value,
-            seatCount = bookingSeatCount.value,
-            selectedSeatsList = bookingSelectedSeats.value,
-            totalFare = amount,
-            bookingStatus = "pending"
-        )
-
-        _bookingsHistory.value = _bookingsHistory.value + booking
-        activeCreatedBookingId.value = bookingId
-        logAudit(user.id, "CREATE_BOOKING", "bookings", "success")
-        _currentScreen.value = AppScreen.PaymentSelect
-    }
-
-    fun processPayment() {
-        val user = _currentUser.value ?: return
-        val currentBookingId = activeCreatedBookingId.value
-        val list = _bookingsHistory.value.toMutableList()
-        val index = list.indexOfFirst { it.id == currentBookingId }
-
-        if (index != -1) {
-            val pendingBooking = list[index]
-            val confirmedBooking = pendingBooking.copy(bookingStatus = "confirmed")
-            list[index] = confirmedBooking
-            _bookingsHistory.value = list
-
-            // Payment verification logic entry simulation (fields encrypted mock)
-            val paymentId = "pay-" + UUID.randomUUID().toString().substring(0, 8)
-            val trxId = (if (currentSelectedGateway.value == "bkash") "BKSH" else "NGD") + System.currentTimeMillis().toString().takeLast(8)
-            val secureWalletNoFieldEncrypted = "Encrypted_Wallet_AES256_017XXXXX991"
-
-            val p = Payment(
-                id = paymentId,
-                bookingId = currentBookingId,
-                gateway = currentSelectedGateway.value,
-                transactionId = trxId,
-                encryptedWalletNo = secureWalletNoFieldEncrypted,
-                amount = pendingBooking.totalFare
-            )
-            // Save inside payments history simulation
-            _paymentsHistory.value = _paymentsHistory.value + p
-            logAudit(user.id, "SECURE_PAYMENT_PROCESSED", "payments", "success")
-
-            // Create boarding digital ticket
-            val ticketId = "tkt-" + UUID.randomUUID().toString().substring(0, 8)
-            val secureToken = "transit_token_pk_v1:" + UUID.randomUUID().toString().replace("-", "")
-            val ticket = Ticket(
-                id = ticketId,
-                bookingId = currentBookingId,
-                ticketToken = secureToken,
-                isValidated = false
-            )
-            _ticketsHistory.value = _ticketsHistory.value + ticket
-            activeGeneratedTicketId.value = ticketId
-
-            // Generate push notification
-            val notif = PushNotification(
-                id = "n-" + UUID.randomUUID().toString().substring(0, 4),
-                userId = user.id,
-                title = "Ticket Booked Successfully",
-                message = "Your ticket ($currentBookingId) is paid via ${currentSelectedGateway.value.uppercase()}. Digital QR issued.",
-                type = "booking"
-            )
-            _notifications.value = listOf(notif) + _notifications.value
-
-            _currentScreen.value = AppScreen.TicketQr
+        val seats = SeatRequest(selectedTripId.value, selectedBoardId.value, selectedExitId.value,
+            bookingSelectedSeats.value.toList(), bookingSeatCount.value)
+        val key = holdKey?.takeIf { it.first == seats && (holdExpires.value == 0L || holdExpires.value > System.currentTimeMillis()) }?.second ?: UUID.randomUUID().toString()
+        holdKey = seats to key
+        request {
+            val result = auth.book(active, key, seats)
+            if (active != token.value) return@request
+            val booking = Booking(id = result.bookingId, passengerId = user.id, tripId = seats.trip_id,
+                boardStopId = seats.board_stop_id, exitStopId = seats.exit_stop_id, seatCount = seats.seat_count,
+                selectedSeatsList = seats.selected_seats, totalFare = result.totalFare, bookingStatus = "pending")
+            _bookingsHistory.value = _bookingsHistory.value.filterNot { it.id == result.bookingId } + booking
+            activeCreatedBookingId.value = booking.id
+            holdExpires.value = result.expires
+            _currentScreen.value = AppScreen.PaymentSelect
         }
     }
-
     // --- Driver Controls ---
     fun startTrip() {
         _isTripActive.value = true
@@ -1829,33 +1420,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         adminBroadcastTitle.value = ""
         adminBroadcastMessage.value = ""
         logAudit(_currentUser.value?.id, "ADMIN_PUSH_BROADCAST", "notifications", "success")
-    }
-
-    // --- Emergency 999 Triggers ---
-    fun triggerEmergencyReport(type: String, details: String) {
-        val uid = _currentUser.value?.id ?: "anonymous"
-        val report = EmergencyReport(
-            id = "em-" + UUID.randomUUID().toString().substring(0, 6),
-            userId = uid,
-            tripId = if (_selectedRole.value == UserRole.DRIVER) "trip-1" else null,
-            reportLatitude = _simulatedLat.value,
-            reportLongitude = _simulatedLng.value,
-            incidentType = type,
-            narrative = details,
-            status = "received"
-        )
-        _emergencyReports.value = _emergencyReports.value + report
-
-        // Secure emergency dispatch notification simulation
-        val push = PushNotification(
-            id = "n-em-" + System.currentTimeMillis(),
-            userId = uid,
-            title = "Emergency Help Center",
-            message = "We have received your $type alert at coordinate (${report.reportLatitude}, ${report.reportLongitude}). Dispatch signals sent.",
-            type = "emergency"
-        )
-        _notifications.value = listOf(push) + _notifications.value
-        logAudit(uid, "EMERGENCY_REPORT_TRIGGERED", "emergency_reports", "success")
     }
 
     // --- Audit Logging System ---
