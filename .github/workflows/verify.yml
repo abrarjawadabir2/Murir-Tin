@@ -37,7 +37,7 @@ jobs:
           path: backend.cdx.json
           retention-days: 7
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -47,10 +47,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Check wrapper and install SDK
+      - name: Check wrapper and SDK
         run: |
           echo "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
-          sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0' 'platform-tools'
+          test -f "$ANDROID_HOME/platforms/android-36.1/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
       - name: Test and package without signing secrets
         run: |
           ./gradlew --no-daemon --no-configuration-cache --max-workers=2 testDebugUnitTest compileDebugAndroidTestKotlin lintDebug assembleDebug assembleRelease bundleRelease
@@ -64,6 +65,29 @@ jobs:
             app/build/reports/lint-results-debug.html
             app/build/reports/tests/testDebugUnitTest/
           retention-days: 7
+  device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check wrapper and allow the runner to use virtualization
+        run: |
+          echo "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+          sudo chown "$(id -u)" /dev/kvm
+      - name: Run storage migration and Android Keystore tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: ./gradlew --no-daemon --no-configuration-cache --max-workers=2 connectedDebugAndroidTest
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
