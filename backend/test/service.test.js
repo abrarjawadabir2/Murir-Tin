@@ -280,3 +280,107 @@ test('verification attempts are capped and sessions can be revoked across device
   await get('users/me', 401, b.accessToken);
   await post('auth/refresh', 401, { refreshToken: b.refreshToken });
 });
+
+test('passenger privacy actions reauthenticate, isolate accounts and revoke every session on deletion', async (t) => {
+  const { register, post, get, store } = await fixture(t);
+  const a = await register(1);
+  const b = await register(2);
+  const proof = { password: credentials(1).password };
+  const confirmation = { ...proof, confirmation: 'DELETE' };
+  const other = await post('auth/login', 200, { identifier: a.user.email, ...proof });
+  await post(
+    'users/addresses',
+    201,
+    {
+      full_name: 'Private Passenger',
+      phone_number: a.user.phone_number,
+      division_id: 1,
+      district_id: 1,
+      area: 'ফার্মগেট',
+      road_or_village: 'Example Road',
+      is_default: true,
+    },
+    a.accessToken,
+  );
+  await post('locations/select', 200, { location_id: 1 }, a.accessToken);
+  store.run("INSERT INTO trips VALUES('trip',?,'bus','A','[\"start\",\"end\"]',4500,40,'running')", b.userId);
+  await post(
+    'bookings',
+    201,
+    {
+      trip_id: 'trip',
+      board_stop_id: 'start',
+      exit_stop_id: 'end',
+      seat_count: 1,
+      selected_seats: ['A1'],
+    },
+    a.accessToken,
+    { 'Idempotency-Key': randomUUID() },
+  );
+  await post('users/me/export', 401, proof);
+  await post('users/me/export', 403, proof, b.accessToken);
+  await post('users/me/export', 400, { ...proof, user_id: b.userId }, a.accessToken);
+  const data = await post('users/me/export', 200, proof, a.accessToken);
+  assert.equal(data.profile.id, a.userId);
+  assert.equal(data.addresses[0].area, 'ফার্মগেট');
+  assert.equal(data.recent[0].location, 1);
+  assert.equal(data.bookings[0].amount, 4500);
+  for (const value of [a.accessToken, a.refreshToken, proof.password, b.userId, 'password', 'session_id'])
+    assert.ok(!JSON.stringify(data).includes(value));
+  await post('users/me/delete', 400, proof, a.accessToken);
+  await post('users/me/delete', 403, { ...confirmation, password: credentials(2).password }, a.accessToken);
+  await post('users/me/delete', 400, { ...confirmation, user_id: b.userId }, a.accessToken);
+  store.run("UPDATE bookings SET status='confirmed'");
+  await post('users/me/delete', 409, confirmation, a.accessToken);
+  assert.equal(store.get('SELECT count(*) n FROM seats').n, 1);
+  store.run("UPDATE bookings SET status='pending'");
+  await post('users/me/delete', 200, confirmation, a.accessToken);
+  for (const table of ['addresses', 'recent', 'seats', 'bookings'])
+    assert.equal(store.get('SELECT count(*) n FROM ' + table).n, 0);
+  await get('users/me', 401, a.accessToken);
+  await get('users/me', 401, other.accessToken);
+  await post('auth/refresh', 401, { refreshToken: a.refreshToken });
+  await get('users/me', 200, b.accessToken);
+  store.run("UPDATE users SET role='driver' WHERE id=?", b.userId);
+  await post('users/me/delete', 403, { ...confirmation, password: credentials(2).password }, b.accessToken);
+});
+
+test('operator provisioning revokes prior access and enforces trip transitions', async (t) => {
+  const { operate } = require('../scripts/operator');
+  const { register, get, post, store } = await fixture(t);
+  const a = await register(1);
+  const b = await register(2);
+  const trip = ['schedule', 'trip-1', a.userId, 'bus-1', 'Test route', '4500', '40', 'stop-1,stop-2'];
+  assert.throws(() => operate(store, trip));
+  operate(store, ['role', a.userId, 'driver']);
+  await get('users/me', 401, a.accessToken);
+  await post('auth/refresh', 401, { refreshToken: a.refreshToken });
+  const fresh = await post('auth/login', 200, {
+    identifier: a.user.email,
+    password: credentials(1).password,
+  });
+  assert.equal(fresh.role, 'driver');
+  assert.throws(() => operate(store, [...trip.slice(0, -1), 'stop-1,stop-1']));
+  operate(store, trip);
+  assert.throws(() => operate(store, ['end', 'trip-1']));
+  operate(store, ['start', 'trip-1']);
+  assert.throws(() => operate(store, ['role', a.userId, 'passenger']));
+  await post(
+    'bookings',
+    201,
+    {
+      trip_id: 'trip-1',
+      board_stop_id: 'stop-1',
+      exit_stop_id: 'stop-2',
+      seat_count: 1,
+      selected_seats: ['A1'],
+    },
+    b.accessToken,
+    { 'Idempotency-Key': randomUUID() },
+  );
+  operate(store, ['end', 'trip-1']);
+  assert.equal(store.get('SELECT status FROM bookings').status, 'expired');
+  assert.equal(store.get('SELECT count(*) n FROM seats').n, 0);
+  operate(store, ['role', a.userId, 'passenger']);
+  await get('users/me', 401, fresh.accessToken);
+});

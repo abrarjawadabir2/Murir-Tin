@@ -360,6 +360,7 @@ function mountAuth(app, store, settings) {
       const value = validator.parse(column ? normalize(req.body[field]) : req.body[field]);
       const before = get('SELECT * FROM users WHERE id=?', req.user.id);
       const sensitive = column === 'phone' || column === 'email';
+      if (sensitive) limit('reauth:' + req.user.id, 5, 10 * minute);
       if (sensitive && !(await verifyPassword(password.parse(req.body.password), before.password))) deny();
       transaction(() => {
         if (!identify(req.headers.authorization.slice(7))) deny();
@@ -387,6 +388,69 @@ function mountAuth(app, store, settings) {
       res.json({ message: 'Profile updated.' });
     });
   }
+  function privacyAction(action) {
+    return async (req, res) => {
+      const id = req.user.id;
+      const deleting = action === 'delete';
+      const schema = z
+        .object({
+          password,
+          ...(deleting ? { confirmation: z.literal('DELETE') } : {}),
+        })
+        .strict();
+      const input = schema.parse(req.body);
+      limit('reauth:' + id, 5, 10 * minute);
+      const before = get('SELECT password,revision FROM users WHERE id=?', id);
+      if (!(await verifyPassword(input.password, before.password))) deny(403);
+      const result = transaction(() => {
+        const current = identify(req.headers.authorization.slice(7));
+        if (!current || current.role !== 'passenger' || current.id !== id) deny();
+        const user = get('SELECT * FROM users WHERE id=?', id);
+        if (user.revision !== before.revision) deny(409);
+        if (!deleting) {
+          const addresses = all('SELECT * FROM addresses WHERE user_id=?', id).map((row) => ({
+            ...read(row.payload, id + ':' + row.id),
+            id: row.id,
+            is_default: !!row.is_default,
+            created: row.created,
+            updated: row.updated,
+          }));
+          const recent = all(
+            'SELECT location,selected FROM recent WHERE user_id=? ORDER BY selected DESC',
+            id,
+          );
+          const bookings = all(
+            'SELECT id,details,amount,status,expires FROM bookings WHERE passenger=?',
+            id,
+          ).map(({ details, ...row }) => ({
+            ...row,
+            ...read(details, row.id),
+            status: row.status === 'pending' && row.expires <= Date.now() ? 'expired' : row.status,
+          }));
+          audit(id, 'passenger.exported');
+          return { profile: profile(user), addresses, recent, bookings };
+        }
+        // Financial records and operator records need a separate review before erasure.
+        if (
+          get("SELECT 1 FROM bookings WHERE passenger=? AND status='confirmed'", id) ||
+          get('SELECT 1 FROM trips WHERE driver=?', id) ||
+          get('SELECT 1 FROM documents WHERE owner=?', id)
+        )
+          deny(409);
+        run('DELETE FROM seats WHERE booking IN (SELECT id FROM bookings WHERE passenger=?)', id);
+        run('DELETE FROM bookings WHERE passenger=?', id);
+        for (const table of ['challenges', 'proofs'])
+          run('DELETE FROM ' + table + ' WHERE target IN (?,?)', user.email, user.phone);
+        run('DELETE FROM users WHERE id=?', id);
+        audit(id, 'passenger.deleted', 'medium');
+        return { message: 'Passenger account deleted.' };
+      });
+      if (!deleting) res.attachment('murir-tin-account.json');
+      res.json(result);
+    };
+  }
+  for (const action of ['export', 'delete'])
+    app.post('/api/users/me/' + action, auth, role('passenger'), privacyAction(action));
   return { auth, role, identify };
 }
 module.exports = { mountAuth, deny, name, phone };

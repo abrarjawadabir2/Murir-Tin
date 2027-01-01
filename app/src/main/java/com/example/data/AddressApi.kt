@@ -140,6 +140,7 @@ data class Account(
     }
 }
 
+data class PrivacyRequest(val password: String, val confirmation: String? = null)
 data class RefreshRequest(val refreshToken: String)
 data class SeatRequest(val trip_id: String, val board_stop_id: String, val exit_stop_id: String,
                        val selected_seats: List<String>, val seat_count: Int)
@@ -153,6 +154,13 @@ interface AuthService {
 
     @POST("api/auth/logout-all-devices")
     suspend fun logoutAll(@Header("Authorization") token: String): GeneralMessageResponse
+
+    @retrofit2.http.Streaming
+    @POST("api/users/me/export")
+    suspend fun exportAccount(@Header("Authorization") token: String, @Body request: PrivacyRequest): okhttp3.ResponseBody
+
+    @POST("api/users/me/delete")
+    suspend fun deleteAccount(@Header("Authorization") token: String, @Body request: PrivacyRequest): GeneralMessageResponse
 
     @POST("api/bookings")
     suspend fun book(@Header("Authorization") token: String, @Header("Idempotency-Key") key: String,

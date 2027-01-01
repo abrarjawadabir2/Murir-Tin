@@ -4287,7 +4287,10 @@ fun PassengerProfileView(viewModel: AppViewModel) {
                 }
             }
 
-            // --- ACCOUNT TRANSITIONAL TERMINAL AND LOGOUT ---
+            val signedIn by viewModel.signedIn.collectAsStateWithLifecycle(initialValue = false)
+            if (signedIn && user?.role == UserRole.PASSENGER) {
+                key(user?.id) { PassengerPrivacy(viewModel) }
+            }
             Spacer(modifier = Modifier.height(32.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
             Spacer(modifier = Modifier.height(20.dp))
@@ -4295,7 +4298,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             Button(
                 onClick = {
                     viewModel.logout()
-                    Toast.makeText(context, "Signed out securely.", Toast.LENGTH_SHORT).show()
+
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -4306,7 +4309,7 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             ) {
                 Icon(Icons.Default.Logout, contentDescription = "Logout", tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Secure Log Out Now", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Sign out", color = Color.White, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -4324,12 +4327,12 @@ fun PassengerProfileView(viewModel: AppViewModel) {
             ) {
                 Icon(Icons.Default.Devices, contentDescription = "Devices", tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign Out From All Other Devices", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Sign out on all devices", color = Color.White, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Murir Tin Security Suite v2.4.0\nMade with ❤️ for Dhaka Commuters",
+                text = "Murir Tin " + com.example.BuildConfig.VERSION_NAME,
                 fontSize = 11.sp,
                 color = Color.LightGray,
                 textAlign = TextAlign.Center,

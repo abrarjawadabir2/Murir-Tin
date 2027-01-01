@@ -33,6 +33,7 @@ function config(env) {
     signing: Buffer.from(signing, 'hex'),
     data: Buffer.from(data, 'hex'),
     lookup: Buffer.from(lookup, 'hex'),
+    trustLocalProxy: env.TRUST_LOCAL_PROXY === 'true',
     weatherKey: env.OPENWEATHER_API_KEY,
     deliver:
       relay &&

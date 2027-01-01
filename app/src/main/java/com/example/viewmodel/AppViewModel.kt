@@ -628,6 +628,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun exportPassenger(password: String, destination: android.net.Uri) {
+        val active = token.value ?: return
+        if (destination.scheme != "content" || _currentUser.value?.role != UserRole.PASSENGER) return
+        request {
+            auth.exportAccount(active, PrivacyRequest(password)).use { body ->
+                if (active != token.value) return@request
+                withContext(Dispatchers.IO) {
+                    val resolver = getApplication<Application>().contentResolver
+                    checkNotNull(resolver.openOutputStream(destination, "wt")).use { output ->
+                        body.byteStream().copyTo(output)
+                    }
+                }
+            }
+            message("Account data exported. Keep the file private.")
+        }
+    }
+
+    fun deletePassenger(password: String) {
+        val active = token.value ?: return
+        if (_currentUser.value?.role != UserRole.PASSENGER) return
+        request {
+            auth.deleteAccount(active, PrivacyRequest(password, confirmation = "DELETE"))
+            clearSession()
+            message("Passenger account deleted.")
+        }
+    }
+
     fun setGuestPassenger() {
         if (token.value != null || busy.value) return
         clearSession()

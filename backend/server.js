@@ -18,6 +18,7 @@ function createService(settings = config(process.env)) {
     cors: { origin: settings.origins },
     allowRequest: (req, done) => done(null, allowed(req.headers.origin)),
   });
+  if (settings.trustLocalProxy) app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
   app.use(helmet());
   app.use((req, res, next) => {
